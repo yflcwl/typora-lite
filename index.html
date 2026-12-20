@@ -4,9 +4,53 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Typora Lite</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%234285f4'/%3E%3Ccircle cx='50' cy='50' r='20' fill='white'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/vditor/dist/index.css" />
 </head>
 <body>
-  <div id="app">Typora Lite</div>
+  <div id="app">
+    <header id="menubar"></header>
+    <div class="workspace">
+      <aside id="sidebar">
+        <div class="sidebar-tabs">
+          <button id="tab-files" type="button" class="active">文件</button>
+          <button id="tab-outline" type="button">大纲</button>
+        </div>
+        <section id="panel-files">
+          <div class="sidebar-head">
+            <span id="folder-name">未打开文件夹</span>
+            <button id="btn-refresh" type="button" title="刷新">↻</button>
+          </div>
+          <div id="tree"></div>
+        </section>
+        <section id="panel-outline" hidden>
+          <div id="outline"></div>
+        </section>
+      </aside>
+      <main id="editor-wrap">
+        <div id="editor"></div>
+      </main>
+    </div>
+    <footer id="statusbar">
+      <span id="status-count">字数 0 · 字符 0</span>
+      <span class="spacer"></span>
+      <span id="status-mode">即时渲染</span>
+    </footer>
+
+    <div id="unsaved-modal" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="unsaved-title">
+        <h2 id="unsaved-title">未保存的更改</h2>
+        <p id="unsaved-message">当前文档有未保存的更改，是否保存？</p>
+        <div class="modal-actions">
+          <button id="unsaved-cancel" type="button">取消</button>
+          <button id="unsaved-discard" type="button">不保存</button>
+          <button id="unsaved-save" type="button">保存</button>
+        </div>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </div>
+  <script src="/vditor/dist/index.min.js"></script>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

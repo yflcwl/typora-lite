@@ -1,0 +1,187 @@
+export type EditorTheme = 'light' | 'dark'
+
+export interface EditorCallbacks {
+  onInput(value: string): void
+}
+
+export interface EditorHandle {
+  getValue(): string
+  setValue(markdown: string): void
+  setTheme(theme: EditorTheme): void
+  focus(): void
+  destroy(): void
+  getSelectionText(): string
+  deleteSelection(): void
+  insertText(text: string): void
+  selectAll(): void
+  clickToolbar(name: string): boolean
+  setHeading(level: 0 | 1 | 2 | 3 | 4 | 5 | 6): boolean
+  insertMathBlock(): void
+  setSourceMode(enabled: boolean): void
+  isSourceMode(): boolean
+  setTypewriterMode(enabled: boolean): void
+}
+
+function isDark(theme: EditorTheme): boolean {
+  return theme === 'dark'
+}
+
+export function createEditor(
+  container: HTMLElement,
+  theme: EditorTheme,
+  callbacks: EditorCallbacks,
+): EditorHandle {
+  const vditor = new window.Vditor(container, {
+    cdn: '/vditor',
+    mode: 'ir',
+    theme: isDark(theme) ? 'dark' : 'classic',
+    icon: 'ant',
+    lang: 'zh_CN',
+    height: '100%',
+    width: '100%',
+    value: '',
+    placeholder: '开始写作…',
+    cache: { enable: false },
+    counter: { enable: false },
+    outline: { enable: false, position: 'left' },
+    typewriterMode: false,
+    toolbarConfig: { hide: true, pin: false },
+    toolbar: [
+      'headings',
+      'bold',
+      'italic',
+      'strike',
+      '|',
+      'quote',
+      'list',
+      'ordered-list',
+      'check',
+      '|',
+      'code',
+      'inline-code',
+      'link',
+      'table',
+      '|',
+      'undo',
+      'redo',
+      '|',
+      'edit-mode',
+    ],
+    preview: {
+      theme: { current: isDark(theme) ? 'dark' : 'light' },
+      hljs: { style: isDark(theme) ? 'github-dark' : 'github' },
+    },
+    input: (value: string) => callbacks.onInput(value),
+  })
+
+  function clickSelector(selector: string): boolean {
+    const button = container.querySelector<HTMLButtonElement>(selector)
+    if (!button) {
+      return false
+    }
+    button.click()
+    return true
+  }
+
+  return {
+    getValue: () => vditor.getValue(),
+
+    setValue: (markdown: string) => {
+      vditor.setValue(markdown, true)
+    },
+
+    setTheme: (nextTheme: EditorTheme) => {
+      vditor.setTheme(
+        isDark(nextTheme) ? 'dark' : 'classic',
+        isDark(nextTheme) ? 'dark' : 'light',
+        isDark(nextTheme) ? 'github-dark' : 'github',
+      )
+    },
+
+    focus: () => vditor.focus(),
+
+    destroy: () => vditor.destroy(),
+
+    getSelectionText: () => vditor.getSelection(),
+
+    deleteSelection: () => vditor.deleteValue(),
+
+    insertText: (text: string) => {
+      vditor.focus()
+      const inserted = document.execCommand('insertText', false, text)
+      if (!inserted) {
+        vditor.insertValue(text, true)
+      }
+    },
+
+    selectAll: () => {
+      if (vditor.getCurrentMode() === 'sv') {
+        const source = container.querySelector<HTMLTextAreaElement>('.vditor-sv')
+        if (source) {
+          source.focus()
+          source.select()
+          return
+        }
+      }
+      vditor.focus()
+      const content = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
+      if (content) {
+        const selection = window.getSelection()
+        if (selection) {
+          const range = document.createRange()
+          range.selectNodeContents(content)
+          selection.removeAllRanges()
+          selection.addRange(range)
+        }
+      } else {
+        document.execCommand('selectAll')
+      }
+    },
+
+    clickToolbar: (name: string) =>
+      clickSelector(`.vditor-toolbar button[data-type="${name}"]`),
+
+    setHeading: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
+      if (level === 0) {
+        const headings = container.querySelector<HTMLButtonElement>(
+          '.vditor-toolbar button[data-type="headings"]',
+        )
+        if (!headings) {
+          return false
+        }
+        if (headings.classList.contains('vditor-menu--current')) {
+          headings.click()
+        }
+        return true
+      }
+      return clickSelector(`.vditor-toolbar button[data-tag="h${level}"]`)
+    },
+
+    insertMathBlock: () => {
+      vditor.focus()
+      vditor.insertMD('\n$$\n\n$$\n')
+    },
+
+    setSourceMode: (enabled: boolean) => {
+      const current = vditor.getCurrentMode()
+      if ((current === 'sv') !== enabled) {
+        const target = enabled ? 'sv' : 'ir'
+        clickSelector(`.vditor-toolbar button[data-mode="${target}"]`)
+      }
+      document.documentElement.classList.toggle('source-mode', enabled)
+    },
+
+    isSourceMode: () => vditor.getCurrentMode() === 'sv',
+
+    setTypewriterMode: (enabled: boolean) => {
+      const internal = vditor.vditor
+      if (internal) {
+        internal.options.typewriterMode = enabled
+      }
+      window.dispatchEvent(new Event('resize'))
+      if (enabled) {
+        vditor.focus()
+      }
+    },
+  }
+}
