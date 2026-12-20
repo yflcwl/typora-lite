@@ -40,10 +40,11 @@ Typora 需要付费，用户希望免费自用，并用自己的方式重写一�
 - **快捷键**：`Ctrl+N` 新建、`Ctrl+O` 打开文件、`Ctrl+Shift+O` 打开文件夹、`Ctrl+S` 保存、`Ctrl+Shift+S` 另存为。
 - **编辑器**：Vditor 即时渲染模式 `ir`；常用 Markdown（标题、列表、任务列表、引用、表格、链接、行内代码、代码块高亮、公式 KaTeX、分割线）；工具栏、大纲、字数统计使用 Vditor 自带能力。
 - **文件读写**：
-  - Rust 命令：读取 UTF-8 文本文件、写入 UTF-8 文本文件、列出目录一层内容（目录 + `.md`/`.markdown`，按目录优先、名称排序，跳过隐藏项）。
+  - Rust 命令：读取 UTF-8 文本文件、写入 UTF-8 文本文件、列出目录一层内容（目录 + `.md`/`.markdown`，按目录优先、名称排序，跳过名称以 `.` 开头的隐藏项；不检查 Windows 隐藏属性）。
   - 打开/保存/选择文件夹对话框使用 Tauri 官方 dialog 插件。
   - 新建文档默认为空白；首次保存走“另存为”。
-  - 未保存判定：当前编辑内容与上次保存/打开时的内容不一致。
+  - 未保存判定与保存基准：以 Vditor 载入/保存后 `getValue()` 得到的规范化 Markdown 作为 `savedContent`，之后用当前 `getValue()` 与它比较；保存时整篇写回 `getValue()`。接受 Vditor/Lute 对换行、列表符号、BOM 等格式的规范化，不额外保留原始格式。
+  - 未保存提示：使用应用内自绘的三选弹窗“保存 / 不保存 / 取消”，新建、切换文件、关闭窗口共用同一流程。未命名文档选“保存”会走另存为；另存为被取消或写入失败时中止原操作。关闭窗口通过 Tauri `onCloseRequested` 异步拦截，保存成功后才能真正关闭。
   - 出错时用应用内提示或原生提示显示错误信息，不崩溃。
 - **Vditor 资源本地化**：复制 Vditor 4.0.1 的 `dist` 到前端静态资源目录，页面通过相对路径加载，离线可用。裁剪掉 v0.1 不用的重型扩展资源（MathJax、Mermaid、Graphviz、ECharts、markmap、abcjs、smiles-drawer、flowchart.js、wavedrom、plantuml），保留 IR 所需：入口 JS/CSS、lute、KaTeX、highlight.js（github / github-dark）、icons（ant）、i18n（zh_CN）、content-theme（light / dark）。
 - **主题**：浅色 / 深色切换，同时切换应用外壳、Vditor UI 主题、内容主题和代码高亮主题；选择保存在 WebView 本地存储中。
@@ -53,6 +54,7 @@ Typora 需要付费，用户希望免费自用，并用自己的方式重写一�
 
 - 网页版、浏览器扩展、博客集成。
 - 账号登录、云同步、图床上传、远程图片/网络请求。
+- 图片：v0.1 不支持显示本地/远程图片、插入图片、粘贴或拖拽上传图片；工具栏不提供图片/上传入口，含图片引用的文档不保证图片正常显示（后续版本再加本地图片资源协议支持）。
 - 导出 PDF / Word / HTML、打印排版。
 - 多标签页、多窗口、分屏预览（`sv`）切换、源码模式切换。
 - 文件树里的重命名、删除、拖拽移动、新建目录、文件监听自动刷新。
@@ -85,12 +87,13 @@ typora-lite/
 └─ docs/superpowers/specs/
 ```
 
-- **数据流**：前端持有 `currentPath`、`savedContent`、`dirty` 状态；Vditor 的 `input` 回调更新 `dirty` 与标题；保存时调用 `write_markdown_file`，成功后更新 `savedContent`；打开文件/切换文件时若有未保存改动先弹确认。
+- **数据流**：前端持有 `currentPath`、`savedContent`、`dirty` 状态；载入文档后以 Vditor `getValue()` 作为 `savedContent` 基准；Vditor 的 `input` 回调更新 `dirty` 与标题；保存时调用 `write_markdown_file`，成功后用当前 `getValue()` 更新 `savedContent`；新建/打开/切换文件/关闭窗口时若有未保存改动，先走统一的“保存 / 不保存 / 取消”确认流程，选择取消或保存失败则中止原操作。
 - **Rust 命令**（前端通过 `invoke` 调用）：
   - `read_markdown_file(path: String) -> Result<String, String>`：读取 UTF-8 文本。
   - `write_markdown_file(path: String, content: String) -> Result<(), String>`：写入 UTF-8 文本。
   - `list_directory(path: String) -> Result<Vec<DirEntry>, String>`：返回一层条目 `{ name, path, isDir }`，仅保留目录与 `.md`/`.markdown` 文件，跳过隐藏项，目录在前、同级按名称不区分大小写排序。
-- **前端文件对话框**：`@tauri-apps/plugin-dialog` 的 `open` / `save`；打开文件过滤 `.md` / `.markdown`，保存默认文件名 `未命名.md`。
+- **前端文件对话框**：`@tauri-apps/plugin-dialog` 的 `open` / `save`；打开文件过滤 `.md` / `.markdown`，保存默认文件名 `未命名.md`。未保存确认框为应用内自绘 HTML 弹窗，不使用插件自带两键确认框。
+- **关闭拦截**：前端通过 `getCurrentWindow().onCloseRequested` 异步处理，按未保存确认结果决定是否调用 `destroy()` 关闭。
 - **安全**：Tauri capabilities 只开放实际用到的插件权限；除读取用户选中的本地文件外不发起网络请求；不开放 shell 执行。
 - **离线**：Vditor 所有资源与字体都来自应用包内相对路径，不依赖 CDN。
 
