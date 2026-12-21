@@ -1,4 +1,31 @@
+use std::ffi::OsString;
 use std::fs;
+use std::path::{Path, PathBuf};
+
+fn is_markdown_path(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase());
+    matches!(extension.as_deref(), Some("md") | Some("markdown"))
+}
+
+fn find_startup_file<I>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    for arg in args {
+        let value = arg.to_string_lossy();
+        if value.starts_with('-') {
+            continue;
+        }
+        let path = PathBuf::from(&*value);
+        if path.is_file() && is_markdown_path(&path) {
+            return Some(path.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
 
 #[derive(Debug, serde::Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -29,14 +56,8 @@ fn list_directory(path: String) -> Result<Vec<DirEntry>, String> {
         }
         let entry_path = entry.path();
         let is_dir = entry_path.is_dir();
-        if !is_dir {
-            let extension = entry_path
-                .extension()
-                .and_then(|value| value.to_str())
-                .map(|value| value.to_ascii_lowercase());
-            if !matches!(extension.as_deref(), Some("md") | Some("markdown")) {
-                continue;
-            }
+        if !is_dir && !is_markdown_path(&entry_path) {
+            continue;
         }
         entries.push(DirEntry {
             name,
@@ -50,6 +71,11 @@ fn list_directory(path: String) -> Result<Vec<DirEntry>, String> {
     Ok(entries)
 }
 
+#[tauri::command]
+fn get_startup_file() -> Option<String> {
+    find_startup_file(std::env::args_os().skip(1))
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -57,7 +83,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_markdown_file,
             write_markdown_file,
-            list_directory
+            list_directory,
+            get_startup_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -141,5 +168,41 @@ mod tests {
         let missing = dir.path().join("does-not-exist");
 
         assert!(list_directory(missing.to_string_lossy().into_owned()).is_err());
+    }
+
+    #[test]
+    fn finds_markdown_file_in_startup_args() {
+        let dir = tempdir().unwrap();
+        let note = dir.path().join("笔记.md");
+        fs::write(&note, "# 标题").unwrap();
+        let other = dir.path().join("image.png");
+        fs::write(&other, "").unwrap();
+
+        let args = vec![
+            OsString::from("--some-flag"),
+            other.to_string_lossy().into_owned().into(),
+            dir.path().to_string_lossy().into_owned().into(),
+            note.to_string_lossy().into_owned().into(),
+        ];
+
+        assert_eq!(
+            find_startup_file(args),
+            Some(note.to_string_lossy().into_owned())
+        );
+    }
+
+    #[test]
+    fn ignores_non_markdown_startup_args() {
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("missing.md");
+        let other = dir.path().join("note.txt");
+        fs::write(&other, "").unwrap();
+
+        let args = vec![
+            missing.to_string_lossy().into_owned().into(),
+            other.to_string_lossy().into_owned().into(),
+        ];
+
+        assert_eq!(find_startup_file(args), None);
     }
 }

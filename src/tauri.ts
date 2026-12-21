@@ -43,6 +43,14 @@ export async function listDirectory(path: string): Promise<DirEntry[]> {
   return invoke<DirEntry[]>('list_directory', { path })
 }
 
+export async function getStartupFile(): Promise<string | null> {
+  try {
+    return await invoke<string | null>('get_startup_file')
+  } catch {
+    return null
+  }
+}
+
 export async function readClipboardText(): Promise<string> {
   return readText()
 }

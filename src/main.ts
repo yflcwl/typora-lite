@@ -11,6 +11,7 @@ import { bindShortcutHandler } from './shortcuts'
 import { countStats, formatStats } from './stats'
 import {
   chooseFolder,
+  getStartupFile,
   listDirectory,
   readClipboardText,
   tauriGateway,
@@ -680,3 +681,8 @@ refreshStats('')
 refreshOutline('')
 tree.setActive(null)
 tree.setRoot(null)
+
+const startupFile = await getStartupFile()
+if (startupFile) {
+  await controller.openPath(startupFile)
+}
