@@ -13,6 +13,9 @@ import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
 import { setupCodeBlockEnhancements } from './code-blocks'
 import { setupIrBlockEditing } from './ir-block-editing'
+import { askTableSize, isTableDialogOpen } from './table-dialog'
+import { setupTableSupport } from './table-support'
+import { tsvToMarkdown } from './table-utils'
 import { bindShortcutHandler } from './shortcuts'
 import { countStats, formatStats } from './stats'
 import {
@@ -424,6 +427,12 @@ const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
 await editor.ready
 setupCodeBlockEnhancements(editorContainer)
 setupIrBlockEditing(editorContainer)
+const tableSupport = setupTableSupport({
+  container: editorContainer,
+  getMode: () => (editor.isSourceMode() ? 'sv' : 'ir'),
+  captureSelection: () => editor.captureSelection(),
+  insertMarkdownAt: (markdown, selection) => editor.insertMarkdownAt(markdown, selection),
+})
 
 const tree = new FileTree(treeEl, {
   listDirectory,
@@ -561,8 +570,15 @@ async function handleCommand(command: MenuCommand): Promise<void> {
       }
       case 'edit.paste':
         await withClipboardError(async () => {
+          const selection = editor.captureSelection()
           const text = await readClipboardText()
-          if (text) {
+          if (!text) {
+            return
+          }
+          const table = tsvToMarkdown(text)
+          if (table) {
+            editor.insertMarkdownAt(table, selection)
+          } else {
             editor.insertText(text)
           }
         })
@@ -609,9 +625,14 @@ async function handleCommand(command: MenuCommand): Promise<void> {
       case 'paragraph.math-block':
         editor.insertMathBlock()
         break
-      case 'paragraph.table':
-        clickEditorToolbar('table')
+      case 'paragraph.table': {
+        const selection = editor.captureSelection()
+        const size = await askTableSize()
+        if (size) {
+          tableSupport.insertTable(size.rows, size.cols, selection)
+        }
         break
+      }
       case 'format.bold':
         clickEditorToolbar('bold')
         break
@@ -687,7 +708,7 @@ refreshButton.addEventListener('click', () => {
 })
 
 bindShortcutHandler(window, {
-  isModalOpen: () => !unsavedModal.hidden,
+  isModalOpen: () => !unsavedModal.hidden || isTableDialogOpen(),
   onCommand: (command) => {
     void handleCommand(command)
   },

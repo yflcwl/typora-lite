@@ -333,6 +333,50 @@ describe('insertTable', () => {
     handle.dispose()
   })
 
+  it('uses_preselected_snapshot_when_provided', () => {
+    const { container } = mount()
+    const preset: EditorSelectionSnapshot = { mode: 'ir', range: null, start: 4, end: 4 }
+    const captureSelection = vi.fn<() => EditorSelectionSnapshot>()
+    const insertMarkdownAt = vi.fn()
+    const handle = setupTableSupport({
+      container,
+      getMode: () => 'ir',
+      captureSelection,
+      insertMarkdownAt,
+    })
+    handle.insertTable(2, 3, preset)
+    expect(captureSelection).not.toHaveBeenCalled()
+    expect(insertMarkdownAt).toHaveBeenCalledWith(buildEmptyTableMarkdown(2, 3), preset)
+    handle.dispose()
+  })
+
+  it('inserts_after_table_from_preselected_cell_snapshot_after_focus_moved', () => {
+    const { container, reset, table } = mount()
+    const cell = reset.querySelector('tbody td') as HTMLTableCellElement
+    selectCell(cell)
+    const selection = window.getSelection() as Selection
+    const range = selection.getRangeAt(0).cloneRange()
+    const preset: EditorSelectionSnapshot = { mode: 'ir', range, start: 0, end: 0 }
+    selection.removeAllRanges()
+    const after: EditorSelectionSnapshot = { mode: 'ir', range: null, start: 7, end: 7 }
+    const captureSelection = vi.fn<() => EditorSelectionSnapshot>(() => after)
+    const insertMarkdownAt = vi.fn()
+    const handle = setupTableSupport({
+      container,
+      getMode: () => 'ir',
+      captureSelection,
+      insertMarkdownAt,
+    })
+    handle.insertTable(2, 2, preset)
+
+    const paragraph = table.nextElementSibling as HTMLElement
+    expect(paragraph.tagName).toBe('P')
+    expect(selectionInside(paragraph)).toBe(true)
+    expect(captureSelection).toHaveBeenCalledTimes(1)
+    expect(insertMarkdownAt).toHaveBeenCalledWith(buildEmptyTableMarkdown(2, 2), after)
+    handle.dispose()
+  })
+
   it('finds_active_cell_from_selection', () => {
     const { reset, table } = mount()
     const cell = table.rows[1].cells[1] as HTMLTableCellElement

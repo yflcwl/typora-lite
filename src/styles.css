@@ -737,6 +737,47 @@ body.resizing-sidebar {
   padding: 6px 12px;
 }
 
+#editor .vditor-reset table th:first-child,
+#editor .vditor-reset table td:first-child {
+  font-weight: 600;
+}
+
+.table-toolbar {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--editor-bg);
+  box-shadow: var(--shadow);
+  user-select: none;
+}
+
+.table-toolbar-button {
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.table-toolbar-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.table-toolbar-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* Source code mode: full-width source, preview hidden */
 html.source-mode #editor .vditor-preview,
 html.source-mode #editor .vditor-resize {
@@ -793,6 +834,46 @@ html.focus-mode #editor .vditor-ir .vditor-reset > .focus-current {
   word-break: break-word;
 }
 
+.table-form {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.table-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.table-field input {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--editor-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.table-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.modal p.modal-error {
+  margin: 0 0 12px;
+  color: #c0392b;
+  font-size: 12px;
+}
+
+html[data-theme='dark'] .modal p.modal-error {
+  color: #ff7b72;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -814,18 +895,21 @@ html.focus-mode #editor .vditor-ir .vditor-reset > .focus-current {
   background: var(--hover);
 }
 
-#unsaved-save {
+#unsaved-save,
+#table-confirm {
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
 }
 
-#unsaved-save:hover {
+#unsaved-save:hover,
+#table-confirm:hover {
   filter: brightness(1.06);
   background: var(--accent);
 }
 
-html[data-theme='dark'] #unsaved-save {
+html[data-theme='dark'] #unsaved-save,
+html[data-theme='dark'] #table-confirm {
   color: #0b1220;
 }
 

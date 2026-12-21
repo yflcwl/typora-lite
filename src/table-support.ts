@@ -26,7 +26,7 @@ export interface TableSupportOptions {
 }
 
 export interface TableSupportHandle {
-  insertTable(rows: number, cols: number): void
+  insertTable(rows: number, cols: number, selection?: EditorSelectionSnapshot): void
   dispose(): void
 }
 
@@ -383,18 +383,39 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
   window.addEventListener('resize', onSelectionChange)
 
   return {
-    insertTable: (rows: number, cols: number): void => {
+    insertTable: (
+      rows: number,
+      cols: number,
+      preselected?: EditorSelectionSnapshot,
+    ): void => {
       const reset = resetElement()
       if (!reset) {
         return
       }
-      const existingCell = findActiveTableCell(reset)
+      let existingTable: HTMLTableElement | null = null
+      if (preselected) {
+        if (preselected.mode === 'ir' && preselected.range) {
+          const node = preselected.range.startContainer
+          const element = node instanceof Element ? node : node.parentElement
+          const cell = element?.closest<HTMLTableCellElement>('td, th')
+          if (cell && reset.contains(cell)) {
+            const table = cell.closest('table')
+            if (table && table.getAttribute('data-type') === 'table') {
+              existingTable = table as HTMLTableElement
+            }
+          }
+        }
+      } else {
+        const activeCell = findActiveTableCell(reset)
+        if (activeCell) {
+          existingTable = activeCell.closest('table') as HTMLTableElement
+        }
+      }
       let selection: EditorSelectionSnapshot
-      if (existingCell) {
-        const table = existingCell.closest('table') as HTMLTableElement
+      if (existingTable) {
         const paragraph = reset.ownerDocument.createElement('p')
         paragraph.setAttribute('data-block', '0')
-        table.after(paragraph)
+        existingTable.after(paragraph)
         const currentSelection = reset.ownerDocument.getSelection()
         if (currentSelection) {
           const range = reset.ownerDocument.createRange()
@@ -404,6 +425,8 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
           currentSelection.addRange(range)
         }
         selection = options.captureSelection()
+      } else if (preselected) {
+        selection = preselected
       } else {
         selection = options.captureSelection()
       }
