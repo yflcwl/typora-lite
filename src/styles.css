@@ -445,6 +445,13 @@ body {
   border-radius: 6px;
 }
 
+#editor .vditor-reset pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+
 #editor .vditor-reset table {
   border-collapse: collapse;
 }
