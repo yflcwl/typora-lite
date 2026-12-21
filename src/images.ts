@@ -63,3 +63,148 @@ export function installDropGuard(target: Window): () => void {
     target.removeEventListener('drop', prevent)
   }
 }
+
+export interface EditorSelectionSnapshot {
+  mode: 'ir' | 'sv'
+  range: Range | null
+  start: number
+  end: number
+}
+
+export interface ImageSupportOptions {
+  container: HTMLElement
+  gateway: ImageGateway
+  getDocumentPath(): string | null
+  ensureDocumentPath(): Promise<string | null>
+  captureSelection(): EditorSelectionSnapshot
+  insertMarkdownAt(markdown: string, selection: EditorSelectionSnapshot): void
+  onError(message: string): void
+}
+
+export class ImageSupport {
+  private documentPath: string | null = null
+  private observer: MutationObserver | null = null
+  private cache = new Map<string, Promise<string | null>>()
+  private objectUrls = new Set<string>()
+
+  constructor(private readonly options: ImageSupportOptions) {}
+
+  start(): void {
+    const reset = this.options.container.querySelector<HTMLElement>(
+      '.vditor-ir .vditor-reset',
+    )
+    if (!reset) {
+      return
+    }
+    this.documentPath = this.options.getDocumentPath()
+    this.observer = new MutationObserver(() => this.scan())
+    this.observer.observe(reset, { childList: true, subtree: true })
+    this.scan()
+  }
+
+  setDocumentPath(path: string | null): void {
+    if (path === this.documentPath) {
+      return
+    }
+    this.clearCache()
+    this.documentPath = path
+    this.scan()
+  }
+
+  async importFiles(
+    files: File[],
+    selection: EditorSelectionSnapshot = this.options.captureSelection(),
+  ): Promise<void> {
+    const supported = files.filter((file) => isSupportedImageFileName(file.name))
+    if (supported.length === 0) {
+      this.options.onError('没有可插入的图片文件')
+      return
+    }
+    let documentPath = this.options.getDocumentPath()
+    if (!documentPath) {
+      documentPath = await this.options.ensureDocumentPath()
+      if (!documentPath) {
+        return
+      }
+    }
+    const markdowns: string[] = []
+    for (const file of supported) {
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const relativePath = await this.options.gateway.saveImage(
+          documentPath,
+          file.name,
+          bytes,
+        )
+        markdowns.push(buildImageMarkdown(relativePath))
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error)
+        this.options.onError(`图片保存失败：${detail}`)
+      }
+    }
+    if (markdowns.length > 0) {
+      this.options.insertMarkdownAt(markdowns.join('\n'), selection)
+    }
+  }
+
+  dispose(): void {
+    this.observer?.disconnect()
+    this.observer = null
+    this.clearCache()
+  }
+
+  private scan(): void {
+    const documentPath = this.documentPath
+    if (!documentPath) {
+      return
+    }
+    const reset = this.options.container.querySelector<HTMLElement>(
+      '.vditor-ir .vditor-reset',
+    )
+    if (!reset) {
+      return
+    }
+    reset
+      .querySelectorAll<HTMLElement>('.vditor-ir__node[data-type="img"]')
+      .forEach((node) => {
+        const marker = node.querySelector<HTMLElement>('.vditor-ir__marker--link')
+        const img = node.querySelector<HTMLImageElement>('img')
+        const rawSrc = marker?.textContent?.trim() ?? ''
+        if (!img || !rawSrc || !isLocalImageSrc(rawSrc)) {
+          return
+        }
+        const key = `${documentPath}\0${rawSrc}`
+        let pending = this.cache.get(key)
+        if (!pending) {
+          pending = this.options.gateway
+            .readImage(documentPath, rawSrc)
+            .then((bytes) => {
+              if (this.documentPath !== documentPath || this.cache.get(key) !== pending) {
+                return null
+              }
+              const url = URL.createObjectURL(
+                new Blob([bytes], { type: imageMimeType(rawSrc) }),
+              )
+              this.objectUrls.add(url)
+              return url
+            })
+            .catch(() => null)
+          this.cache.set(key, pending)
+        }
+        void pending.then((url) => {
+          if (!url || !img.isConnected || marker?.textContent?.trim() !== rawSrc) {
+            return
+          }
+          img.src = url
+        })
+      })
+  }
+
+  private clearCache(): void {
+    for (const url of this.objectUrls) {
+      URL.revokeObjectURL(url)
+    }
+    this.objectUrls.clear()
+    this.cache.clear()
+  }
+}
