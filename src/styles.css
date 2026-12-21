@@ -452,9 +452,9 @@ body.resizing-sidebar {
 }
 
 #editor .vditor-ir .vditor-reset {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 28px 56px 140px !important;
+  max-width: none;
+  margin: 0;
+  padding: 28px max(56px, calc((100% - 920px) / 2)) 140px !important;
   color: var(--content-text) !important;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
