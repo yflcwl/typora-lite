@@ -92,6 +92,16 @@ describe('menu', () => {
     expect(dropdownFor('文件').hidden).toBe(false)
   })
 
+  it('format_menu_has_insert_image_item_with_shortcut', () => {
+    const { container, onCommand } = mount()
+    labelFor('格式').click()
+    const item = container.querySelector<HTMLButtonElement>('[data-command="format.image"]')!
+    expect(item.textContent).toContain('插入图片…')
+    expect(item.textContent).toContain('Ctrl+Shift+I')
+    item.click()
+    expect(onCommand).toHaveBeenCalledWith('format.image')
+  })
+
   it('set_checked_updates_aria_and_class', () => {
     const { container } = mount()
     const item = container.querySelector<HTMLButtonElement>('[data-command="theme.dark"]')!

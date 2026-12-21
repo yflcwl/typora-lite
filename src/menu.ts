@@ -30,6 +30,7 @@ export type MenuCommand =
   | 'format.strike'
   | 'format.inline-code'
   | 'format.link'
+  | 'format.image'
   | 'view.source'
   | 'view.focus'
   | 'view.typewriter'
@@ -117,6 +118,8 @@ export const MENUS: MenuDefinition[] = [
       SEPARATOR,
       { label: '行内代码', command: 'format.inline-code', shortcut: 'Ctrl+Shift+`' },
       { label: '超链接', command: 'format.link', shortcut: 'Ctrl+K' },
+      SEPARATOR,
+      { label: '插入图片…', command: 'format.image', shortcut: 'Ctrl+Shift+I' },
     ],
   },
   {

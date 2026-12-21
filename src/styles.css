@@ -523,6 +523,11 @@ body.resizing-sidebar {
   color: var(--accent);
 }
 
+#editor .vditor-reset img {
+  max-width: 100%;
+  height: auto;
+}
+
 #editor .vditor-reset blockquote {
   margin-left: 0;
   padding-left: 1em;

@@ -2,6 +2,11 @@ import './styles.css'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { askUnsaved } from './confirm'
 import { createEditor, type EditorHandle, type EditorTheme } from './editor'
+import {
+  ImageSupport,
+  installDropGuard,
+  type EditorSelectionSnapshot,
+} from './images'
 import { fileNameFromPath, windowTitle } from './file-state'
 import { DocumentController, type DocumentState } from './files'
 import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
@@ -13,6 +18,7 @@ import { countStats, formatStats } from './stats'
 import {
   chooseFolder,
   getStartupFile,
+  imageGateway,
   listDirectory,
   readClipboardText,
   tauriGateway,
@@ -97,6 +103,22 @@ const unsavedModal = byId<HTMLElement>('unsaved-modal')
 
 let sidebarWidth = loadSidebarWidth()
 sidebar.style.width = `${sidebarWidth}px`
+
+let imageSupport: ImageSupport | undefined
+let pickerSelection: EditorSelectionSnapshot | undefined
+const imageInput = document.createElement('input')
+imageInput.type = 'file'
+imageInput.accept = 'image/*'
+imageInput.multiple = true
+imageInput.hidden = true
+document.body.appendChild(imageInput)
+imageInput.addEventListener('change', () => {
+  const files = Array.from(imageInput.files ?? [])
+  const selection = pickerSelection
+  pickerSelection = undefined
+  imageInput.value = ''
+  void imageSupport?.importFiles(files, selection)
+})
 
 let toastTimer: number | null = null
 function showToast(message: string, isError = false, ms?: number): void {
@@ -394,6 +416,9 @@ const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
     refreshStats(value)
     scheduleOutline()
   },
+  onUploadImages: async (files) => {
+    await imageSupport?.importFiles(files)
+  },
 })
 
 await editor.ready
@@ -409,6 +434,7 @@ const tree = new FileTree(treeEl, {
 })
 
 function onStateChange(state: DocumentState): void {
+  imageSupport?.setDocumentPath(state.path)
   const title = windowTitle(state.path, state.dirty)
   if (title !== lastWindowTitle) {
     lastWindowTitle = title
@@ -433,6 +459,23 @@ const controller = new DocumentController({
   },
   onError: (message) => showToast(message, true),
 })
+
+imageSupport = new ImageSupport({
+  container: editorContainer,
+  gateway: imageGateway,
+  getDocumentPath: () => controller.currentPath,
+  ensureDocumentPath: async () => {
+    if (controller.currentPath) {
+      return controller.currentPath
+    }
+    return (await controller.saveAs()) ? controller.currentPath : null
+  },
+  captureSelection: () => editor.captureSelection(),
+  insertMarkdownAt: (markdown, selection) => editor.insertMarkdownAt(markdown, selection),
+  onError: (message) => showToast(message, true),
+})
+imageSupport.start()
+installDropGuard(window)
 
 function applyTheme(theme: EditorTheme, persist: boolean): void {
   document.documentElement.dataset.theme = theme
@@ -583,6 +626,11 @@ async function handleCommand(command: MenuCommand): Promise<void> {
         break
       case 'format.link':
         clickEditorToolbar('link')
+        break
+      case 'format.image':
+        pickerSelection = editor.captureSelection()
+        imageInput.value = ''
+        imageInput.click()
         break
       case 'view.source':
         toggleSourceMode()

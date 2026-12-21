@@ -68,6 +68,8 @@ export function shortcutToCommand(event: KeyInput): MenuCommand | null {
         return 'paragraph.code-block'
       case 'm':
         return 'paragraph.math-block'
+      case 'i':
+        return 'format.image'
       case 'l':
         return 'view.toggle-sidebar'
       default:

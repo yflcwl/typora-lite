@@ -50,6 +50,9 @@ describe('shortcutToCommand', () => {
     expect(shortcutToCommand(key('t', { ctrlKey: true }))).toBe('paragraph.table')
     expect(shortcutToCommand(key('b', { ctrlKey: true }))).toBe('format.bold')
     expect(shortcutToCommand(key('i', { ctrlKey: true }))).toBe('format.italic')
+    expect(shortcutToCommand(key('I', { ctrlKey: true, shiftKey: true }))).toBe(
+      'format.image',
+    )
     expect(
       shortcutToCommand(key('~', { code: 'Backquote', ctrlKey: true, shiftKey: true })),
     ).toBe('format.inline-code')
