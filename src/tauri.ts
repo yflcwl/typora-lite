@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
 import type { FileGateway } from './files'
+import type { ImageGateway } from './images'
 import type { DirEntry } from './tree'
 
 const MARKDOWN_FILTERS = [{ name: 'Markdown', extensions: ['md', 'markdown'] }]
@@ -57,4 +58,16 @@ export async function readClipboardText(): Promise<string> {
 
 export async function writeClipboardText(text: string): Promise<void> {
   await writeText(text)
+}
+
+export const imageGateway: ImageGateway = {
+  saveImage: (documentPath, fileName, bytes) =>
+    invoke<string>('save_image', bytes, {
+      headers: {
+        'x-document-path': encodeURIComponent(documentPath),
+        'x-file-name': encodeURIComponent(fileName),
+      },
+    }),
+  readImage: (documentPath, imageSrc) =>
+    invoke<ArrayBuffer>('read_image_file', { documentPath, imageSrc }),
 }
