@@ -4,6 +4,7 @@ import type { EditorSelectionSnapshot } from './images'
 import {
   applyTableAction,
   findActiveTableCell,
+  handleTablePaste,
   setupTableSupport,
   type TableSupportOptions,
 } from './table-support'
@@ -337,5 +338,131 @@ describe('insertTable', () => {
     const cell = table.rows[1].cells[1] as HTMLTableCellElement
     selectCell(cell)
     expect(findActiveTableCell(reset)).toBe(cell)
+  })
+})
+
+function pasteEvent(html: string, text: string): ClipboardEvent {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', {
+    value: {
+      getData: (type: string) =>
+        type === 'text/html' ? html : type === 'text/plain' ? text : '',
+    },
+  })
+  return event as ClipboardEvent
+}
+
+function pasteOptions(
+  container: HTMLElement,
+  overrides: Partial<TableSupportOptions> = {},
+): { options: TableSupportOptions; insertMarkdownAt: ReturnType<typeof vi.fn> } {
+  const insertMarkdownAt = vi.fn()
+  const options: TableSupportOptions = {
+    container,
+    getMode: () => 'ir',
+    captureSelection: snapshot,
+    insertMarkdownAt,
+    ...overrides,
+  }
+  return { options, insertMarkdownAt }
+}
+
+const HTML_TABLE = `<table>
+  <tr><th>A</th><th>B</th></tr>
+  <tr><td>1</td><td>2</td></tr>
+</table>`
+
+describe('handleTablePaste', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+    window.getSelection()?.removeAllRanges()
+  })
+
+  it('converts_html_table_paste_and_inserts_at_caret', () => {
+    const { container, reset } = mount('<p>abc</p>')
+    const text = reset.querySelector('p')?.firstChild as Text
+    selectNode(text, 1)
+    const { options, insertMarkdownAt } = pasteOptions(container)
+    const event = pasteEvent(HTML_TABLE, 'A\tB\n1\t2')
+    const stopSpy = vi.spyOn(event, 'stopPropagation')
+
+    const handled = handleTablePaste(event, reset, options)
+
+    expect(handled).toBe(true)
+    expect(event.defaultPrevented).toBe(true)
+    expect(stopSpy).toHaveBeenCalledTimes(1)
+    expect(insertMarkdownAt).toHaveBeenCalledWith(
+      '| A | B |\n| --- | --- |\n| 1 | 2 |',
+      snapshot(),
+    )
+  })
+
+  it('falls_back_to_tsv_when_html_has_no_table', () => {
+    const { container, reset } = mount('<p>abc</p>')
+    selectNode(reset.querySelector('p')?.firstChild as Text, 0)
+    const { options, insertMarkdownAt } = pasteOptions(container)
+    const event = pasteEvent('<p>x</p>', 'A\tB\n1\t2')
+
+    const handled = handleTablePaste(event, reset, options)
+
+    expect(handled).toBe(true)
+    expect(insertMarkdownAt).toHaveBeenCalledWith(
+      '| A | B |\n| --- | --- |\n| 1 | 2 |',
+      snapshot(),
+    )
+  })
+
+  it('ignores_plain_text_and_protected_contexts', () => {
+    const plain = mount('<p>abc</p>')
+    selectNode(plain.reset.querySelector('p')?.firstChild as Text, 0)
+    const plainOptions = pasteOptions(plain.container).options
+    const plainEvent = pasteEvent('', 'hello')
+    expect(handleTablePaste(plainEvent, plain.reset, plainOptions)).toBe(false)
+    expect(plainEvent.defaultPrevented).toBe(false)
+
+    const contexts = [
+      `<table data-block="0" data-type="table"><tbody><tr><td id="ctx">x</td></tr></tbody></table>`,
+      `<p><code id="ctx">x</code></p>`,
+      `<pre><code id="ctx">x</code></pre>`,
+      `<span class="vditor-ir__node" data-type="math-block"><code id="ctx">x</code></span>`,
+      `<div class="vditor-ir__node" data-type="html-block"><div id="ctx">x</div></div>`,
+      `<p><a id="ctx" href="#">x</a></p>`,
+    ]
+    for (const html of contexts) {
+      const env = mount(html)
+      const ctx = env.reset.querySelector('#ctx') as HTMLElement
+      selectNode(ctx.firstChild as Text, 0)
+      const { options, insertMarkdownAt } = pasteOptions(env.container)
+      const event = pasteEvent(HTML_TABLE, '')
+      expect(handleTablePaste(event, env.reset, options)).toBe(false)
+      expect(event.defaultPrevented).toBe(false)
+      expect(insertMarkdownAt).not.toHaveBeenCalled()
+    }
+
+    const svEnv = mount('<p>abc</p>')
+    selectNode(svEnv.reset.querySelector('p')?.firstChild as Text, 0)
+    const sv = pasteOptions(svEnv.container, { getMode: () => 'sv' })
+    expect(handleTablePaste(pasteEvent(HTML_TABLE, ''), svEnv.reset, sv.options)).toBe(false)
+    expect(sv.insertMarkdownAt).not.toHaveBeenCalled()
+  })
+
+  it('setupTableSupport_intercepts_table_paste_event_in_capture_phase', () => {
+    const { container, reset } = mount('<p>abc</p>')
+    selectNode(reset.querySelector('p')?.firstChild as Text, 0)
+    const { options, insertMarkdownAt } = pasteOptions(container)
+    const handle = setupTableSupport(options)
+    const targetListener = vi.fn()
+    reset.addEventListener('paste', targetListener)
+    const event = pasteEvent(HTML_TABLE, '')
+
+    reset.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(targetListener).not.toHaveBeenCalled()
+    expect(insertMarkdownAt).toHaveBeenCalledWith(
+      '| A | B |\n| --- | --- |\n| 1 | 2 |',
+      snapshot(),
+    )
+    handle.dispose()
   })
 })

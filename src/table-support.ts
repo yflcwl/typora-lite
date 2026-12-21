@@ -1,5 +1,9 @@
 import type { EditorSelectionSnapshot } from './images'
-import { buildEmptyTableMarkdown } from './table-utils'
+import {
+  buildEmptyTableMarkdown,
+  htmlTableToMarkdown,
+  tsvToMarkdown,
+} from './table-utils'
 
 export type TableAction =
   | 'row-above'
@@ -34,6 +38,55 @@ const ACTIONS: Array<{ action: TableAction; label: string; title: string }> = [
   { action: 'col-right', label: '→列', title: '在右侧插入列' },
   { action: 'delete-col', label: '删列', title: '删除当前列' },
 ]
+
+const PROTECTED_PASTE_SELECTOR = [
+  'pre',
+  'code',
+  'a',
+  'table',
+  '.vditor-ir__node[data-type="code-block"]',
+  '.vditor-ir__node[data-type="math-block"]',
+  '.vditor-ir__node[data-type="html-block"]',
+  '.vditor-ir__node[data-type="table"]',
+].join(', ')
+
+export function handleTablePaste(
+  event: ClipboardEvent,
+  reset: HTMLElement,
+  options: TableSupportOptions,
+): boolean {
+  if (options.getMode() !== 'ir' || !event.clipboardData) {
+    return false
+  }
+  const selection = reset.ownerDocument.getSelection()
+  if (!selection || selection.rangeCount === 0) {
+    return false
+  }
+  const range = selection.getRangeAt(0)
+  if (!reset.contains(range.startContainer)) {
+    return false
+  }
+  const containerNode = range.startContainer
+  const element =
+    containerNode instanceof Element ? containerNode : containerNode.parentElement
+  const protectedElement = element?.closest(PROTECTED_PASTE_SELECTOR)
+  if (protectedElement && protectedElement !== reset) {
+    return false
+  }
+  const html = event.clipboardData.getData('text/html')
+  let markdown = htmlTableToMarkdown(html)
+  if (!markdown) {
+    markdown = tsvToMarkdown(event.clipboardData.getData('text/plain'))
+  }
+  if (!markdown) {
+    return false
+  }
+  const snapshot = options.captureSelection()
+  event.preventDefault()
+  event.stopPropagation()
+  options.insertMarkdownAt(markdown, snapshot)
+  return true
+}
 
 function createCell(
   doc: Document,
@@ -314,12 +367,19 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
   container.appendChild(toolbar)
 
   const onSelectionChange = (): void => updateToolbar()
+  const onPaste = (event: ClipboardEvent): void => {
+    const reset = resetElement()
+    if (reset) {
+      handleTablePaste(event, reset, options)
+    }
+  }
   const doc = container.ownerDocument
   doc.addEventListener('selectionchange', onSelectionChange)
   doc.addEventListener('keyup', onSelectionChange)
   doc.addEventListener('mouseup', onSelectionChange)
   container.addEventListener('scroll', onSelectionChange, true)
   container.addEventListener('input', onSelectionChange)
+  container.addEventListener('paste', onPaste, true)
   window.addEventListener('resize', onSelectionChange)
 
   return {
@@ -365,6 +425,7 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
       doc.removeEventListener('mouseup', onSelectionChange)
       container.removeEventListener('scroll', onSelectionChange, true)
       container.removeEventListener('input', onSelectionChange)
+      container.removeEventListener('paste', onPaste, true)
       window.removeEventListener('resize', onSelectionChange)
       toolbar.remove()
       activeCell = null
