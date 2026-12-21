@@ -63,10 +63,30 @@ describe('image helpers', () => {
     const drop = new Event('drop', { bubbles: true, cancelable: true })
     window.dispatchEvent(drop)
     expect(drop.defaultPrevented).toBe(true)
+    const outside = document.createElement('div')
+    document.body.appendChild(outside)
+    const outsideDrop = new Event('drop', { bubbles: true, cancelable: true })
+    outside.dispatchEvent(outsideDrop)
+    expect(outsideDrop.defaultPrevented).toBe(true)
     dispose()
     const after = new Event('drop', { bubbles: true, cancelable: true })
     window.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(false)
+    outside.remove()
+  })
+
+  it('allows_drop_inside_editor_for_internal_text_drag', () => {
+    document.body.innerHTML =
+      '<div class="vditor-ir"><pre class="vditor-reset"><p><span id="target">文字</span></p></pre></div>'
+    const target = document.getElementById('target') as HTMLElement
+    const dispose = installDropGuard(window)
+    try {
+      const event = new Event('drop', { bubbles: true, cancelable: true })
+      target.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    } finally {
+      dispose()
+    }
   })
 })
 

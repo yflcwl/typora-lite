@@ -53,14 +53,24 @@ export function buildImageMarkdown(relativePath: string): string {
 }
 
 export function installDropGuard(target: Window): () => void {
-  const prevent = (event: Event): void => {
+  const preventDragover = (event: Event): void => {
     event.preventDefault()
   }
-  target.addEventListener('dragover', prevent)
-  target.addEventListener('drop', prevent)
+  const preventDropOutsideEditor = (event: DragEvent): void => {
+    const eventTarget = event.target
+    if (
+      eventTarget instanceof Element &&
+      eventTarget.closest('.vditor-ir .vditor-reset, .vditor-sv')
+    ) {
+      return
+    }
+    event.preventDefault()
+  }
+  target.addEventListener('dragover', preventDragover)
+  target.addEventListener('drop', preventDropOutsideEditor)
   return () => {
-    target.removeEventListener('dragover', prevent)
-    target.removeEventListener('drop', prevent)
+    target.removeEventListener('dragover', preventDragover)
+    target.removeEventListener('drop', preventDropOutsideEditor)
   }
 }
 

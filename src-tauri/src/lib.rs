@@ -48,19 +48,8 @@ fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
-fn sanitize_image_file_name(file_name: &str) -> Result<String, String> {
-    let last_segment = Path::new(file_name)
-        .file_name()
-        .and_then(|value| value.to_str())
-        .ok_or_else(|| "无效的图片文件名".to_string())?;
-    let (stem, extension) = last_segment
-        .rsplit_once('.')
-        .ok_or_else(|| "缺少图片扩展名".to_string())?;
-    let extension = extension.to_ascii_lowercase();
-    if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
-        return Err(format!("不支持的图片格式：{extension}"));
-    }
-    let sanitized_stem: String = stem
+fn sanitize_name_component(value: &str) -> String {
+    value
         .chars()
         .map(|character| {
             if character.is_control()
@@ -88,7 +77,22 @@ fn sanitize_image_file_name(file_name: &str) -> Result<String, String> {
                 character
             }
         })
-        .collect();
+        .collect()
+}
+
+fn sanitize_image_file_name(file_name: &str) -> Result<String, String> {
+    let last_segment = Path::new(file_name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "无效的图片文件名".to_string())?;
+    let (stem, extension) = last_segment
+        .rsplit_once('.')
+        .ok_or_else(|| "缺少图片扩展名".to_string())?;
+    let extension = extension.to_ascii_lowercase();
+    if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+        return Err(format!("不支持的图片格式：{extension}"));
+    }
+    let sanitized_stem = sanitize_name_component(stem);
     if sanitized_stem.is_empty() {
         return Err("图片文件名为空".to_string());
     }
@@ -106,7 +110,7 @@ fn save_image_bytes(document_path: &str, file_name: &str, bytes: &[u8]) -> Resul
         .and_then(|value| value.to_str())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "无效的文档路径".to_string())?;
-    let dir_name = format!("{doc_stem}.assets");
+    let dir_name = format!("{}.assets", sanitize_name_component(doc_stem));
     let dir_path = parent.join(&dir_name);
     fs::create_dir_all(&dir_path).map_err(|error| error.to_string())?;
     let sanitized = sanitize_image_file_name(file_name)?;
@@ -422,6 +426,35 @@ mod tests {
             .join("note.assets")
             .join("截图__1___.png")
             .is_file());
+    }
+
+    #[test]
+    fn uses_sanitized_assets_dir_for_document_names_with_spaces_and_parens() {
+        let dir = tempdir().unwrap();
+        let doc = dir.path().join("My Notes (1).md");
+        let rel = save_image_bytes(&doc.to_string_lossy(), "photo.png", &[1, 2]).unwrap();
+        assert_eq!(rel, "./My_Notes__1_.assets/photo.png");
+        assert_eq!(
+            fs::read(dir.path().join("My_Notes__1_.assets").join("photo.png")).unwrap(),
+            vec![1, 2]
+        );
+
+        let chinese_doc = dir.path().join("设计 文档.md");
+        let rel = save_image_bytes(&chinese_doc.to_string_lossy(), "图.png", &[3]).unwrap();
+        assert_eq!(rel, "./设计_文档.assets/图.png");
+    }
+
+    #[test]
+    fn reads_images_with_spaces_and_chinese_in_paths() {
+        let dir = tempdir().unwrap();
+        let doc_dir = dir.path().join("My Notes");
+        fs::create_dir_all(doc_dir.join("assets")).unwrap();
+        fs::write(doc_dir.join("assets").join("my image 图.png"), [4, 5]).unwrap();
+        let doc = doc_dir.join("My Notes.md").to_string_lossy().into_owned();
+        assert_eq!(
+            read_image_bytes(&doc, "./assets/my image 图.png").unwrap(),
+            vec![4, 5]
+        );
     }
 
     #[test]
