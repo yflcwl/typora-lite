@@ -39,6 +39,17 @@ describe('table utils', () => {
     expect(htmlTableToMarkdown('<p>no table</p>')).toBeNull()
   })
 
+  it('converts_html_cell_line_breaks_to_br', () => {
+    const html = `<table>
+      <tr><th>H</th></tr>
+      <tr><td>a<br>b</td></tr>
+      <tr><td><p>c</p><p>d</p></td></tr>
+    </table>`
+    expect(htmlTableToMarkdown(html)).toBe(
+      '| H |\n| --- |\n| a<br>b |\n| c<br>d |',
+    )
+  })
+
   it('converts_tsv_to_markdown_and_ignores_plain_text', () => {
     expect(tsvToMarkdown('A\tB\n1\t2\n')).toBe(
       '| A | B |\n| --- | --- |\n| 1 | 2 |',

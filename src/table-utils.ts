@@ -31,6 +31,30 @@ function spanValue(cell: Element, name: string): number {
   return Number.isFinite(parsed) && parsed > 1 ? parsed : 1
 }
 
+function extractCellText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? ''
+  }
+  if (!(node instanceof Element)) {
+    return ''
+  }
+  if (node.tagName === 'BR') {
+    return '\n'
+  }
+  let result = ''
+  for (const child of Array.from(node.childNodes)) {
+    result += extractCellText(child)
+  }
+  if (
+    (node.tagName === 'P' || node.tagName === 'DIV' || node.tagName === 'LI') &&
+    result !== '' &&
+    !result.endsWith('\n')
+  ) {
+    result += '\n'
+  }
+  return result
+}
+
 export function htmlTableToMarkdown(html: string): string | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const table = doc.querySelector('table')
@@ -56,7 +80,7 @@ export function htmlTableToMarkdown(html: string): string | null {
       }
       const colspan = spanValue(cell, 'colspan')
       const rowspan = spanValue(cell, 'rowspan')
-      values[col] = cell.textContent ?? ''
+      values[col] = extractCellText(cell)
       for (let r = rowIndex; r < rowIndex + rowspan; r += 1) {
         for (let c = col; c < col + colspan; c += 1) {
           if (r === rowIndex && c === col) {

@@ -27,6 +27,7 @@ export interface TableSupportOptions {
 
 export interface TableSupportHandle {
   insertTable(rows: number, cols: number, selection?: EditorSelectionSnapshot): void
+  canConvertPasteAt(selection: EditorSelectionSnapshot): boolean
   dispose(): void
 }
 
@@ -48,7 +49,19 @@ const PROTECTED_PASTE_SELECTOR = [
   '.vditor-ir__node[data-type="math-block"]',
   '.vditor-ir__node[data-type="html-block"]',
   '.vditor-ir__node[data-type="table"]',
+  '.vditor-ir__node[data-type="a"]',
 ].join(', ')
+
+function isAllowedPasteRange(reset: HTMLElement, range: Range): boolean {
+  if (!reset.contains(range.startContainer)) {
+    return false
+  }
+  const containerNode = range.startContainer
+  const element =
+    containerNode instanceof Element ? containerNode : containerNode.parentElement
+  const protectedElement = element?.closest(PROTECTED_PASTE_SELECTOR)
+  return !protectedElement || protectedElement === reset
+}
 
 export function handleTablePaste(
   event: ClipboardEvent,
@@ -63,14 +76,7 @@ export function handleTablePaste(
     return false
   }
   const range = selection.getRangeAt(0)
-  if (!reset.contains(range.startContainer)) {
-    return false
-  }
-  const containerNode = range.startContainer
-  const element =
-    containerNode instanceof Element ? containerNode : containerNode.parentElement
-  const protectedElement = element?.closest(PROTECTED_PASTE_SELECTOR)
-  if (protectedElement && protectedElement !== reset) {
+  if (!isAllowedPasteRange(reset, range)) {
     return false
   }
   const html = event.clipboardData.getData('text/html')
@@ -440,6 +446,19 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
         placeCaretInCell(firstCell)
         updateToolbar()
       }
+    },
+
+    canConvertPasteAt: (selection: EditorSelectionSnapshot): boolean => {
+      const reset = resetElement()
+      if (
+        !reset ||
+        options.getMode() !== 'ir' ||
+        selection.mode !== 'ir' ||
+        !selection.range
+      ) {
+        return false
+      }
+      return isAllowedPasteRange(reset, selection.range)
     },
 
     dispose: (): void => {

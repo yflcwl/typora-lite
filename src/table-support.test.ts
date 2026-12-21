@@ -470,7 +470,7 @@ describe('handleTablePaste', () => {
       `<pre><code id="ctx">x</code></pre>`,
       `<span class="vditor-ir__node" data-type="math-block"><code id="ctx">x</code></span>`,
       `<div class="vditor-ir__node" data-type="html-block"><div id="ctx">x</div></div>`,
-      `<p><a id="ctx" href="#">x</a></p>`,
+      `<p><span class="vditor-ir__node" data-type="a"><span class="vditor-ir__link" id="ctx">x</span></span></p>`,
     ]
     for (const html of contexts) {
       const env = mount(html)
@@ -488,6 +488,37 @@ describe('handleTablePaste', () => {
     const sv = pasteOptions(svEnv.container, { getMode: () => 'sv' })
     expect(handleTablePaste(pasteEvent(HTML_TABLE, ''), svEnv.reset, sv.options)).toBe(false)
     expect(sv.insertMarkdownAt).not.toHaveBeenCalled()
+  })
+
+  it('canConvertPasteAt_checks_mode_and_protected_contexts', () => {
+    const { container, reset, table } = mount()
+    const options = pasteOptions(container).options
+    const handle = setupTableSupport(options)
+    const rangeAt = (node: Node): EditorSelectionSnapshot => {
+      const range = document.createRange()
+      range.setStart(node, 0)
+      range.collapse(true)
+      return { mode: 'ir', range, start: 0, end: 0 }
+    }
+    const paragraph = document.createElement('p')
+    paragraph.textContent = 'abc'
+    reset.appendChild(paragraph)
+    expect(handle.canConvertPasteAt(rangeAt(paragraph.firstChild as Text))).toBe(true)
+
+    const cell = table.querySelector('td') as HTMLElement
+    expect(handle.canConvertPasteAt(rangeAt(cell.firstChild as Text))).toBe(false)
+
+    const link = document.createElement('span')
+    link.className = 'vditor-ir__node'
+    link.setAttribute('data-type', 'a')
+    const linkText = document.createElement('span')
+    linkText.className = 'vditor-ir__link'
+    linkText.textContent = 'link'
+    link.appendChild(linkText)
+    reset.appendChild(link)
+    expect(handle.canConvertPasteAt(rangeAt(linkText.firstChild as Text))).toBe(false)
+    expect(handle.canConvertPasteAt({ mode: 'sv', range: null, start: 0, end: 0 })).toBe(false)
+    handle.dispose()
   })
 
   it('setupTableSupport_intercepts_table_paste_event_in_capture_phase', () => {

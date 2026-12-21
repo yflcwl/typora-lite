@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
 
 function mountModal(): void {
@@ -76,6 +76,22 @@ describe('askTableSize', () => {
     )
     await expect(promise).resolves.toEqual({ rows: 3, cols: 3 })
     expect(isTableDialogOpen()).toBe(false)
+  })
+
+  it('selects_default_value_and_restores_focus_on_cancel', async () => {
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.focus()
+    const selectSpy = vi.spyOn(HTMLInputElement.prototype, 'select')
+    const promise = askTableSize()
+    const rowsInput = document.getElementById('table-rows') as HTMLInputElement
+    expect(document.activeElement).toBe(rowsInput)
+    expect(selectSpy).toHaveBeenCalled()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await expect(promise).resolves.toBeNull()
+    expect(document.activeElement).toBe(outside)
+    selectSpy.mockRestore()
+    outside.remove()
   })
 
   it('resets_inputs_on_next_open', async () => {

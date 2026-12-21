@@ -575,12 +575,14 @@ async function handleCommand(command: MenuCommand): Promise<void> {
           if (!text) {
             return
           }
-          const table = tsvToMarkdown(text)
-          if (table) {
-            editor.insertMarkdownAt(table, selection)
-          } else {
-            editor.insertText(text)
+          if (tableSupport.canConvertPasteAt(selection)) {
+            const table = tsvToMarkdown(text)
+            if (table) {
+              editor.insertMarkdownAt(table, selection)
+              return
+            }
           }
+          editor.insertText(text)
         })
         break
       case 'edit.select-all':
@@ -630,6 +632,8 @@ async function handleCommand(command: MenuCommand): Promise<void> {
         const size = await askTableSize()
         if (size) {
           tableSupport.insertTable(size.rows, size.cols, selection)
+        } else {
+          editor.focus()
         }
         break
       }

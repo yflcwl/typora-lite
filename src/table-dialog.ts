@@ -35,6 +35,11 @@ export function askTableSize(): Promise<TableSize | null> {
     return Promise.resolve(null)
   }
 
+  const previousFocus =
+    document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null
+
   const promise = new Promise<TableSize | null>((resolve) => {
     rowsInput.value = '3'
     colsInput.value = '3'
@@ -42,6 +47,7 @@ export function askTableSize(): Promise<TableSize | null> {
     errorEl.textContent = ''
     modal.hidden = false
     rowsInput.focus()
+    rowsInput.select()
 
     const finish = (size: TableSize | null): void => {
       modal.hidden = true
@@ -50,6 +56,9 @@ export function askTableSize(): Promise<TableSize | null> {
       cancelButton.removeEventListener('click', onCancel)
       modal.removeEventListener('click', onBackdrop)
       document.removeEventListener('keydown', onKeydown)
+      if (size === null && previousFocus && previousFocus.isConnected) {
+        previousFocus.focus()
+      }
       activePromise = null
       resolve(size)
     }
