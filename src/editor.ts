@@ -5,6 +5,7 @@ export interface EditorCallbacks {
 }
 
 export interface EditorHandle {
+  ready: Promise<void>
   getValue(): string
   setValue(markdown: string): void
   setTheme(theme: EditorTheme): void
@@ -31,6 +32,13 @@ export function createEditor(
   theme: EditorTheme,
   callbacks: EditorCallbacks,
 ): EditorHandle {
+  let readyFlag = false
+  let pendingValue: string | null = null
+  let resolveReady!: () => void
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve
+  })
+
   const vditor = new window.Vditor(container, {
     cdn: '/vditor',
     mode: 'ir',
@@ -72,9 +80,21 @@ export function createEditor(
       hljs: { style: isDark(theme) ? 'github-dark' : 'github' },
     },
     input: (value: string) => callbacks.onInput(value),
+    after: () => {
+      readyFlag = true
+      if (pendingValue !== null) {
+        const value = pendingValue
+        pendingValue = null
+        vditor.setValue(value, true)
+      }
+      resolveReady()
+    },
   })
 
   function clickSelector(selector: string): boolean {
+    if (!readyFlag) {
+      return false
+    }
     const button = container.querySelector<HTMLButtonElement>(selector)
     if (!button) {
       return false
@@ -84,13 +104,22 @@ export function createEditor(
   }
 
   return {
-    getValue: () => vditor.getValue(),
+    ready,
+
+    getValue: () => (readyFlag ? vditor.getValue() : (pendingValue ?? '')),
 
     setValue: (markdown: string) => {
+      if (!readyFlag) {
+        pendingValue = markdown
+        return
+      }
       vditor.setValue(markdown, true)
     },
 
     setTheme: (nextTheme: EditorTheme) => {
+      if (!readyFlag) {
+        return
+      }
       vditor.setTheme(
         isDark(nextTheme) ? 'dark' : 'classic',
         isDark(nextTheme) ? 'dark' : 'light',
@@ -98,15 +127,26 @@ export function createEditor(
       )
     },
 
-    focus: () => vditor.focus(),
+    focus: () => {
+      if (readyFlag) {
+        vditor.focus()
+      }
+    },
 
     destroy: () => vditor.destroy(),
 
-    getSelectionText: () => vditor.getSelection(),
+    getSelectionText: () => (readyFlag ? vditor.getSelection() : ''),
 
-    deleteSelection: () => vditor.deleteValue(),
+    deleteSelection: () => {
+      if (readyFlag) {
+        vditor.deleteValue()
+      }
+    },
 
     insertText: (text: string) => {
+      if (!readyFlag) {
+        return
+      }
       vditor.focus()
       const inserted = document.execCommand('insertText', false, text)
       if (!inserted) {
@@ -115,6 +155,9 @@ export function createEditor(
     },
 
     selectAll: () => {
+      if (!readyFlag) {
+        return
+      }
       if (vditor.getCurrentMode() === 'sv') {
         const source = container.querySelector<HTMLTextAreaElement>('.vditor-sv')
         if (source) {
@@ -142,6 +185,9 @@ export function createEditor(
       clickSelector(`.vditor-toolbar button[data-type="${name}"]`),
 
     setHeading: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
+      if (!readyFlag) {
+        return false
+      }
       if (level === 0) {
         const headings = container.querySelector<HTMLButtonElement>(
           '.vditor-toolbar button[data-type="headings"]',
@@ -158,11 +204,17 @@ export function createEditor(
     },
 
     insertMathBlock: () => {
+      if (!readyFlag) {
+        return
+      }
       vditor.focus()
       vditor.insertMD('\n$$\n\n$$\n')
     },
 
     setSourceMode: (enabled: boolean) => {
+      if (!readyFlag) {
+        return
+      }
       const current = vditor.getCurrentMode()
       if ((current === 'sv') !== enabled) {
         const target = enabled ? 'sv' : 'ir'
@@ -171,9 +223,12 @@ export function createEditor(
       document.documentElement.classList.toggle('source-mode', enabled)
     },
 
-    isSourceMode: () => vditor.getCurrentMode() === 'sv',
+    isSourceMode: () => readyFlag && vditor.getCurrentMode() === 'sv',
 
     setTypewriterMode: (enabled: boolean) => {
+      if (!readyFlag) {
+        return
+      }
       const internal = vditor.vditor
       if (internal) {
         internal.options.typewriterMode = enabled

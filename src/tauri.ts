@@ -1,0 +1,52 @@
+import { invoke } from '@tauri-apps/api/core'
+import { open, save } from '@tauri-apps/plugin-dialog'
+import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
+import type { FileGateway } from './files'
+import type { DirEntry } from './tree'
+
+const MARKDOWN_FILTERS = [{ name: 'Markdown', extensions: ['md', 'markdown'] }]
+
+function normalizeSelection(value: string | string[] | null): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+export const tauriGateway: FileGateway = {
+  read: (path) => invoke<string>('read_markdown_file', { path }),
+  write: (path, content) => invoke<void>('write_markdown_file', { path, content }),
+  chooseFile: async () =>
+    normalizeSelection(
+      await open({
+        multiple: false,
+        directory: false,
+        filters: MARKDOWN_FILTERS,
+      }),
+    ),
+  chooseSavePath: async (defaultPath) =>
+    normalizeSelection(
+      await save({
+        defaultPath,
+        filters: MARKDOWN_FILTERS,
+      }),
+    ),
+}
+
+export async function chooseFolder(): Promise<string | null> {
+  return normalizeSelection(
+    await open({
+      multiple: false,
+      directory: true,
+    }),
+  )
+}
+
+export async function listDirectory(path: string): Promise<DirEntry[]> {
+  return invoke<DirEntry[]>('list_directory', { path })
+}
+
+export async function readClipboardText(): Promise<string> {
+  return readText()
+}
+
+export async function writeClipboardText(text: string): Promise<void> {
+  await writeText(text)
+}
