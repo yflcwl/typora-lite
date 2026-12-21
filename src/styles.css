@@ -14,6 +14,8 @@
   --content-heading: #2f3437;
   --content-border: #e5e5e5;
   --content-code-bg: #f6f8fa;
+  --code-block-bg: #f5f5f5;
+  --code-block-text: #24292e;
   --content-quote: #6a737d;
   --shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
   --toast-bg: #333333;
@@ -36,6 +38,8 @@ html[data-theme='dark'] {
   --content-heading: #e6edf3;
   --content-border: #3a424a;
   --content-code-bg: #1b1f23;
+  --code-block-bg: #1b1f23;
+  --code-block-text: #abb2bf;
   --content-quote: #9aa4ae;
   --shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
   --toast-bg: #d1d5da;
@@ -179,6 +183,30 @@ body {
 
 #sidebar.collapsed {
   display: none;
+}
+
+#sidebar-resizer {
+  width: 5px;
+  flex: none;
+  margin-left: -5px;
+  position: relative;
+  z-index: 5;
+  cursor: col-resize;
+  background: transparent;
+}
+
+#sidebar-resizer:hover,
+body.resizing-sidebar #sidebar-resizer {
+  background: var(--active);
+}
+
+#sidebar.collapsed + #sidebar-resizer {
+  display: none;
+}
+
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .sidebar-tabs {
@@ -376,6 +404,34 @@ body {
   flex: 1;
 }
 
+.status-views {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+.status-views button {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.status-views button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.status-views button.active {
+  background: var(--active);
+  color: var(--text);
+}
+
 /* Vditor overrides: Typora-like clean layout */
 #editor .vditor {
   border: 0 !important;
@@ -450,6 +506,60 @@ body {
   overflow-wrap: anywhere;
   word-break: break-word;
   overflow-x: hidden;
+}
+
+/* Typora-like code blocks, directly editable without a separate preview block */
+#editor .vditor-ir__node[data-type='code-block'] {
+  margin: 1em 0;
+  position: relative;
+  border-radius: 6px;
+  background: var(--code-block-bg);
+  color: var(--code-block-text);
+  overflow: hidden;
+}
+
+#editor .vditor-ir__node--expand[data-type='code-block']::before,
+#editor .vditor-ir__node--expand[data-type='code-block']::after {
+  content: none !important;
+  display: none !important;
+}
+
+#editor .vditor-ir__node[data-type='code-block'] .vditor-ir__marker--info,
+#editor .vditor-ir__node[data-type='code-block'] span[data-type='code-block-open-marker'],
+#editor .vditor-ir__node[data-type='code-block'] span[data-type='code-block-close-marker'] {
+  display: none !important;
+}
+
+#editor .vditor-ir__node[data-type='code-block'] pre.vditor-ir__preview,
+#editor .vditor-ir__node--expand[data-type='code-block'] pre.vditor-ir__marker--pre {
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  color: var(--code-block-text) !important;
+  overflow: visible !important;
+}
+
+#editor .vditor-ir__node--expand[data-type='code-block'] pre.vditor-ir__preview {
+  display: none !important;
+}
+
+#editor .vditor-ir__node[data-type='code-block'] pre > code {
+  display: block;
+  padding: 14px 16px !important;
+  border-radius: 6px;
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--code-block-text) !important;
+  font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden !important;
 }
 
 #editor .vditor-reset table {

@@ -58,10 +58,6 @@ export function renderOutline(
   container.replaceChildren()
 
   if (headings.length === 0) {
-    const empty = document.createElement('div')
-    empty.className = 'outline-empty'
-    empty.textContent = '暂无大纲'
-    container.appendChild(empty)
     return
   }
 

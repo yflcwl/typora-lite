@@ -56,7 +56,8 @@ describe('renderOutline', () => {
     const onSelect = vi.fn<(heading: HeadingItem) => void>()
 
     renderOutline(container, [], onSelect)
-    expect(container.textContent).toContain('暂无大纲')
+    expect(container.textContent).toBe('')
+    expect(container.children.length).toBe(0)
 
     const headings: HeadingItem[] = [
       { level: 1, text: '标题一', index: 0 },

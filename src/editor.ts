@@ -48,7 +48,7 @@ export function createEditor(
     height: '100%',
     width: '100%',
     value: '',
-    placeholder: '开始写作…',
+    placeholder: '',
     undoDelay: 200,
     cache: { enable: false },
     counter: { enable: false },

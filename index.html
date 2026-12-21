@@ -18,7 +18,7 @@
         </div>
         <section id="panel-files">
           <div class="sidebar-head">
-            <span id="folder-name">未打开文件夹</span>
+            <span id="folder-name"></span>
             <button id="btn-refresh" type="button" title="刷新">↻</button>
           </div>
           <div id="tree"></div>
@@ -27,11 +27,16 @@
           <div id="outline"></div>
         </section>
       </aside>
+      <div id="sidebar-resizer" role="separator" aria-orientation="vertical" title="拖动调整侧边栏宽度"></div>
       <main id="editor-wrap">
         <div id="editor"></div>
       </main>
     </div>
     <footer id="statusbar">
+      <div class="status-views">
+        <button id="status-files" type="button" title="文件 (Ctrl+Shift+3)">文件</button>
+        <button id="status-outline" type="button" title="大纲 (Ctrl+Shift+1)">大纲</button>
+      </div>
       <span id="status-count">字数 0 · 字符 0</span>
       <span class="spacer"></span>
       <span id="status-mode">即时渲染</span>

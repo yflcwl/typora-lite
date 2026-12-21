@@ -40,11 +40,11 @@ describe('FileTree', () => {
     document.body.innerHTML = ''
   })
 
-  it('renders_root_entries_and_empty_state', async () => {
+  it('renders_root_entries_without_empty_hint', async () => {
     const { rootEl, tree, listDirectory } = setup()
 
     await tree.setRoot(null)
-    expect(rootEl.textContent).toContain('打开一个文件夹以查看 Markdown 文件')
+    expect(rootEl.textContent).toBe('')
     expect(listDirectory).not.toHaveBeenCalled()
 
     await tree.setRoot(ROOT)

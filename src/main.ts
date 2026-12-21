@@ -18,6 +18,31 @@ import {
 import { FileTree } from './tree'
 
 const THEME_KEY = 'typora-lite:theme'
+const SIDEBAR_WIDTH_KEY = 'typora-lite:sidebar-width'
+const DEFAULT_SIDEBAR_WIDTH = 260
+const MIN_SIDEBAR_WIDTH = 180
+const MAX_SIDEBAR_WIDTH = 520
+
+function clampSidebarWidth(width: number): number {
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
+}
+
+function loadSidebarWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+    return Number.isFinite(raw) && raw > 0 ? clampSidebarWidth(raw) : DEFAULT_SIDEBAR_WIDTH
+  } catch {
+    return DEFAULT_SIDEBAR_WIDTH
+  }
+}
+
+function persistSidebarWidth(width: number): void {
+  try {
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clampSidebarWidth(width)))
+  } catch {
+    // localStorage 不可用时忽略
+  }
+}
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id)
@@ -60,8 +85,14 @@ const panelOutline = byId<HTMLElement>('panel-outline')
 const tabFiles = byId<HTMLButtonElement>('tab-files')
 const tabOutline = byId<HTMLButtonElement>('tab-outline')
 const refreshButton = byId<HTMLButtonElement>('btn-refresh')
+const statusFiles = byId<HTMLButtonElement>('status-files')
+const statusOutline = byId<HTMLButtonElement>('status-outline')
+const sidebarResizer = byId<HTMLElement>('sidebar-resizer')
 const toastEl = byId<HTMLElement>('toast')
 const unsavedModal = byId<HTMLElement>('unsaved-modal')
+
+let sidebarWidth = loadSidebarWidth()
+sidebar.style.width = `${sidebarWidth}px`
 
 let toastTimer: number | null = null
 function showToast(message: string, isError = false, ms?: number): void {
@@ -112,6 +143,16 @@ function scheduleOutline(): void {
   }, 200)
 }
 
+function updateSidebarState(): void {
+  const visible = !sidebar.classList.contains('collapsed')
+  const filesActive = visible && !panelFiles.hidden
+  const outlineActive = visible && !panelOutline.hidden
+  statusFiles.classList.toggle('active', filesActive)
+  statusOutline.classList.toggle('active', outlineActive)
+  statusFiles.setAttribute('aria-pressed', String(filesActive))
+  statusOutline.setAttribute('aria-pressed', String(outlineActive))
+}
+
 function syncMenuChecks(): void {
   setMenuChecked(menubar, 'theme.light', document.documentElement.dataset.theme === 'light')
   setMenuChecked(menubar, 'theme.dark', document.documentElement.dataset.theme === 'dark')
@@ -120,6 +161,7 @@ function syncMenuChecks(): void {
   setMenuChecked(menubar, 'view.focus', document.documentElement.classList.contains('focus-mode'))
   setMenuChecked(menubar, 'view.typewriter', typewriterOn)
   setMenuChecked(menubar, 'view.fullscreen', Boolean(document.fullscreenElement))
+  updateSidebarState()
 }
 
 function showSidebarTab(tab: 'files' | 'outline'): void {
@@ -135,6 +177,58 @@ function showSidebarTab(tab: 'files' | 'outline'): void {
 function toggleSidebar(): void {
   sidebar.classList.toggle('collapsed')
   syncMenuChecks()
+}
+
+function toggleSidebarTab(tab: 'files' | 'outline'): void {
+  const visible = !sidebar.classList.contains('collapsed')
+  const selected = tab === 'files' ? !panelFiles.hidden : !panelOutline.hidden
+  if (visible && selected) {
+    sidebar.classList.add('collapsed')
+    syncMenuChecks()
+    return
+  }
+  showSidebarTab(tab)
+}
+
+function setupSidebarResize(): void {
+  let dragging = false
+  let startX = 0
+  let startWidth = sidebarWidth
+
+  const onMove = (event: PointerEvent): void => {
+    if (!dragging) {
+      return
+    }
+    event.preventDefault()
+    sidebarWidth = clampSidebarWidth(startWidth + event.clientX - startX)
+    sidebar.style.width = `${sidebarWidth}px`
+  }
+
+  const finishDrag = (): void => {
+    if (!dragging) {
+      return
+    }
+    dragging = false
+    document.body.classList.remove('resizing-sidebar')
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', finishDrag)
+    window.removeEventListener('pointercancel', finishDrag)
+    persistSidebarWidth(sidebarWidth)
+  }
+
+  sidebarResizer.addEventListener('pointerdown', (event) => {
+    if (sidebar.classList.contains('collapsed') || event.button !== 0) {
+      return
+    }
+    dragging = true
+    startX = event.clientX
+    startWidth = sidebarWidth
+    document.body.classList.add('resizing-sidebar')
+    event.preventDefault()
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', finishDrag)
+    window.addEventListener('pointercancel', finishDrag)
+  })
 }
 
 function clickEditorToolbar(name: string): void {
@@ -524,8 +618,11 @@ setupMenuBar(menubar, (command) => {
   void handleCommand(command)
 })
 
-tabFiles.addEventListener('click', () => showSidebarTab('files'))
-tabOutline.addEventListener('click', () => showSidebarTab('outline'))
+tabFiles.addEventListener('click', () => toggleSidebarTab('files'))
+tabOutline.addEventListener('click', () => toggleSidebarTab('outline'))
+statusFiles.addEventListener('click', () => toggleSidebarTab('files'))
+statusOutline.addEventListener('click', () => toggleSidebarTab('outline'))
+setupSidebarResize()
 refreshButton.addEventListener('click', () => {
   if (currentFolder !== null) {
     void tree.refresh()

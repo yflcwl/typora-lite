@@ -27,10 +27,6 @@ export class FileTree {
     this.rootPath = rootPath
     this.rootEl.replaceChildren()
     if (rootPath === null) {
-      const empty = document.createElement('div')
-      empty.className = 'tree-empty'
-      empty.textContent = '打开一个文件夹以查看 Markdown 文件'
-      this.rootEl.appendChild(empty)
       return
     }
     await this.renderInto(this.rootEl, rootPath)
