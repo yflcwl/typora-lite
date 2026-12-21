@@ -78,7 +78,11 @@ export function createEditor(
     ],
     preview: {
       theme: { current: isDark(theme) ? 'dark' : 'light' },
-      hljs: { style: isDark(theme) ? 'github-dark' : 'github' },
+      hljs: {
+        style: isDark(theme) ? 'github-dark' : 'github',
+        // Language suggestions are rendered by our own dropdown.
+        langs: [],
+      },
     },
     input: (value: string) => callbacks.onInput(value),
     after: () => {
