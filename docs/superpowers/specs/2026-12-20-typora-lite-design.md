@@ -71,7 +71,7 @@ Typora 需要付费，用户希望免费自用，并用自己的方式重写一�
   - **打字机模式 `F9`**：开启后保持光标所在行在编辑区垂直居中（优先使用 Vditor 内置 `typewriterMode` 选项，并触发重排使其即时生效）。
   - **全屏 `F11`**：使用浏览器 Fullscreen API 切换整个页面全屏。
   - 以上模式在视图菜单中显示勾选状态；状态变更不影响文档内容与未保存判定。
-- **编辑器**：Vditor 即时渲染模式 `ir`；常用 Markdown（标题、列表、任务列表、引用、表格、链接、行内代码、代码块高亮、公式 KaTeX、分割线）；无固定工具栏，保留 Vditor 的表格等上下文交互。代码块为单个可直接编辑的块（编辑时不显示额外预览块与 ``` 围栏标记），长代码行自动换行；浅色主题使用浅灰背景与浅色语法高亮，深色主题使用深色背景与深色语法高亮。
+- **编辑器**：Vditor 即时渲染模式 `ir`；常用 Markdown（标题、列表、任务列表、引用、表格、链接、行内代码、代码块高亮、公式 KaTeX、分割线）；无固定工具栏，保留 Vditor 的表格等上下文交互。代码块为单个始终高亮且可直接原地编辑的块（通过外置高亮镜像层叠加在透明可编辑文本下方；无需点击切换编辑态，不显示额外预览块与 ``` 围栏标记），长代码行自动换行；右下角显示当前代码块语言的小输入框可直接修改语言并实时更新高亮；浅色主题使用浅灰背景与浅色语法高亮，深色主题使用深色背景与深色语法高亮。`mermaid` 代码块在未编辑时渲染为图表，点击后进入源码编辑、失焦/点击外部后恢复图表。
 - **文件读写**：
   - Rust 命令：读取 UTF-8 文本文件、写入 UTF-8 文本文件、列出目录一层内容（目录 + `.md`/`.markdown`，按目录优先、名称排序，跳过名称以 `.` 开头的隐藏项；不检查 Windows 隐藏属性）。
   - 打开/保存/选择文件夹对话框使用 Tauri 官方 dialog 插件；剪贴板使用官方 clipboard-manager 插件。
@@ -79,7 +79,7 @@ Typora 需要付费，用户希望免费自用，并用自己的方式重写一�
   - 未保存判定与保存基准：以 Vditor 载入/保存后 `getValue()` 得到的规范化 Markdown 作为 `savedContent`，之后用当前 `getValue()` 与它比较；保存时整篇写回 `getValue()`。接受 Vditor/Lute 对换行、列表符号、BOM 等格式的规范化，不额外保留原始格式。
   - 未保存提示：使用应用内自绘的三选弹窗“保存 / 不保存 / 取消”，新建、切换文件、退出共用同一流程。未命名文档选“保存”会走另存为；另存为被取消或写入失败时中止原操作。关闭窗口通过 Tauri `onCloseRequested` 异步拦截，保存成功后才能真正关闭。
   - 出错时用 toast 显示错误信息，不崩溃。
-- **Vditor 资源本地化**：复制 Vditor 4.0.1 的 `dist` 到前端静态资源目录，页面通过相对路径加载，离线可用。裁剪掉 v0.1 不用的重型扩展资源（MathJax、Mermaid、Graphviz、ECharts、markmap、abcjs、smiles-drawer、flowchart.js、wavedrom、plantuml），保留 IR/SV 所需：入口 JS/CSS、lute、KaTeX、highlight.js（github / github-dark）、icons（ant）、i18n（zh_CN）、content-theme（light / dark）、images。
+- **Vditor 资源本地化**：复制 Vditor 4.0.1 的 `dist` 到前端静态资源目录，页面通过相对路径加载，离线可用。裁剪掉 v0.1 不用的重型扩展资源（MathJax、Graphviz、ECharts、markmap、abcjs、smiles-drawer、flowchart.js、wavedrom、plantuml），保留 IR/SV 所需：入口 JS/CSS、lute、KaTeX、highlight.js（github / github-dark）、icons（ant）、i18n（zh_CN）、content-theme（light / dark）、images，以及用于 Mermaid 图表渲染的 `js/mermaid`。
 - **主题**：浅色 / 深色切换，同时切换应用外壳、Vditor UI 主题、内容主题和代码高亮主题；选择保存在 `localStorage` 键 `typora-lite:theme`。样式参考 Typora 的 GitHub 风格浅色与深色排版（内容区居中限宽约 860px、标题分隔线、代码块/引用/表格样式、衬线感标题等），**不复制 Typora 的 CSS/图片/主题文件**。
 - **打包**：使用 Tauri CLI 构建 Windows 产物（NSIS 安装包与可执行文件），提供简单应用图标与窗口标题。
 
@@ -95,7 +95,7 @@ Typora 需要付费，用户希望免费自用，并用自己的方式重写一�
 - 自动保存 / 崩溃恢复、最近文件列表、恢复上次打开的文件夹、自定义快捷键/设置页。
 - 自动更新、代码签名、安装包美化、文件关联（双击 `.md` 打开）、macOS/Linux 平台。
 - 插件系统、自定义主题市场、协作、移动端适配。
-- Mermaid 等图表渲染（资源裁剪后不保证可用；后续需要再加回）。
+- Mermaid 之外的图表渲染（Graphviz、ECharts、plantuml 等）。
 
 ## 5. 架构
 

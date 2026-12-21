@@ -16,6 +16,7 @@
   --content-code-bg: #f6f8fa;
   --code-block-bg: #f5f5f5;
   --code-block-text: #24292e;
+  --code-block-muted: #6a737d;
   --content-quote: #6a737d;
   --shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
   --toast-bg: #333333;
@@ -40,6 +41,7 @@ html[data-theme='dark'] {
   --content-code-bg: #1b1f23;
   --code-block-bg: #1b1f23;
   --code-block-text: #abb2bf;
+  --code-block-muted: #9aa4ae;
   --content-quote: #9aa4ae;
   --shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
   --toast-bg: #d1d5da;
@@ -539,7 +541,7 @@ body.resizing-sidebar {
   overflow-x: hidden;
 }
 
-/* Typora-like code blocks, directly editable without a separate preview block */
+/* Typora-like single-state code blocks */
 #editor .vditor-ir__node[data-type='code-block'] {
   margin: 1em 0;
   position: relative;
@@ -549,41 +551,75 @@ body.resizing-sidebar {
   overflow: hidden;
 }
 
-#editor .vditor-ir__node--expand[data-type='code-block']::before,
-#editor .vditor-ir__node--expand[data-type='code-block']::after {
+#editor .vditor-ir__node[data-type='code-block']::before,
+#editor .vditor-ir__node[data-type='code-block']::after {
   content: none !important;
   display: none !important;
 }
 
-#editor .vditor-ir__node[data-type='code-block'] .vditor-ir__marker--info,
 #editor .vditor-ir__node[data-type='code-block'] span[data-type='code-block-open-marker'],
 #editor .vditor-ir__node[data-type='code-block'] span[data-type='code-block-close-marker'] {
   display: none !important;
 }
 
-#editor .vditor-ir__node[data-type='code-block'] pre.vditor-ir__preview,
-#editor .vditor-ir__node--expand[data-type='code-block'] pre.vditor-ir__marker--pre {
+#editor .vditor-ir__node[data-type='code-block'] .vditor-ir__marker--info {
+  display: inline-block !important;
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  width: auto !important;
+  height: auto !important;
+  min-width: 26px;
+  max-width: 180px;
+  padding: 2px 8px !important;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.16);
+  color: var(--code-block-muted);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+  z-index: 3;
+}
+
+#editor .vditor-ir__node[data-type='code-block'] .vditor-ir__marker--info:hover,
+#editor .vditor-ir__node[data-type='code-block'] .vditor-ir__marker--info:focus {
+  border-color: var(--border);
+  background: var(--hover);
+  color: var(--text);
+}
+
+#editor .vditor-ir__node[data-type='code-block'] pre.vditor-ir__preview {
+  display: none !important;
+}
+
+/* The editable text is transparent; a synchronized highlight mirror renders beneath it. */
+#editor .vditor-ir__node[data-type='code-block'] pre.vditor-ir__marker--pre {
   display: block !important;
+  position: relative;
+  z-index: 1;
   width: auto !important;
   height: auto !important;
   margin: 0 !important;
   padding: 0 !important;
   background: transparent !important;
-  color: var(--code-block-text) !important;
+  color: transparent !important;
+  caret-color: var(--code-block-text) !important;
   overflow: visible !important;
 }
 
-#editor .vditor-ir__node--expand[data-type='code-block'] pre.vditor-ir__preview {
-  display: none !important;
-}
-
-#editor .vditor-ir__node[data-type='code-block'] pre > code {
+#editor .vditor-ir__node[data-type='code-block'] pre.vditor-ir__marker--pre > code,
+#editor > .typora-code-mirror-layer > pre.typora-code-mirror > code {
   display: block;
-  padding: 14px 16px !important;
+  padding: 14px 16px 34px !important;
   border-radius: 6px;
   background: transparent !important;
   background-image: none !important;
-  color: var(--code-block-text) !important;
   font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
   font-size: 14px !important;
   line-height: 1.65 !important;
@@ -591,6 +627,49 @@ body.resizing-sidebar {
   overflow-wrap: anywhere;
   word-break: break-word;
   overflow-x: hidden !important;
+  min-height: 22px;
+}
+
+#editor .vditor-ir__node[data-type='code-block'] pre.vditor-ir__marker--pre > code {
+  color: transparent !important;
+  caret-color: var(--code-block-text) !important;
+}
+
+#editor > .typora-code-mirror-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#editor > .typora-code-mirror-layer > pre.typora-code-mirror {
+  position: absolute;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 6px;
+  background: transparent !important;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: normal;
+}
+
+#editor > .typora-code-mirror-layer > pre.typora-code-mirror > code {
+  color: var(--code-block-text);
+  pointer-events: none;
+}
+
+/* Mermaid blocks show the rendered diagram until clicked for editing */
+#editor .vditor-ir__node[data-type='code-block'].typora-code-mermaid:not(.vditor-ir__node--expand) pre.vditor-ir__preview {
+  display: block !important;
+  cursor: pointer;
+  padding: 12px 16px;
+  margin: 0;
+  background: transparent;
+}
+
+#editor .vditor-ir__node[data-type='code-block'].typora-code-mermaid:not(.vditor-ir__node--expand) pre.vditor-ir__marker--pre {
+  display: none !important;
 }
 
 #editor .vditor-reset table {

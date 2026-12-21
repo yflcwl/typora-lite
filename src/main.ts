@@ -6,6 +6,7 @@ import { fileNameFromPath, windowTitle } from './file-state'
 import { DocumentController, type DocumentState } from './files'
 import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
+import { setupCodeBlockEnhancements } from './code-blocks'
 import { bindShortcutHandler } from './shortcuts'
 import { countStats, formatStats } from './stats'
 import {
@@ -394,6 +395,7 @@ const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
 })
 
 await editor.ready
+setupCodeBlockEnhancements(editorContainer)
 
 const tree = new FileTree(treeEl, {
   listDirectory,

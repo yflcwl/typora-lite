@@ -17,6 +17,25 @@ interface VditorInstance {
   }
 }
 
+interface HljsInstance {
+  getLanguage(language: string): unknown
+  highlight(
+    code: string,
+    options: { language: string; ignoreIllegals?: boolean },
+  ): { value: string }
+  highlightAuto(code: string): { value: string }
+}
+
+interface VditorGlobal {
+  new (id: string | HTMLElement, options?: Record<string, unknown>): VditorInstance
+  mermaidRender?(
+    element?: Element | Document,
+    cdn?: string,
+    theme?: 'classic' | 'dark',
+  ): void
+}
+
 interface Window {
-  Vditor: new (id: string | HTMLElement, options?: Record<string, unknown>) => VditorInstance
+  Vditor: VditorGlobal
+  hljs?: HljsInstance
 }
