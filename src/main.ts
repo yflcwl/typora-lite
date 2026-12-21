@@ -87,6 +87,7 @@ const tabOutline = byId<HTMLButtonElement>('tab-outline')
 const refreshButton = byId<HTMLButtonElement>('btn-refresh')
 const statusFiles = byId<HTMLButtonElement>('status-files')
 const statusOutline = byId<HTMLButtonElement>('status-outline')
+const sidebarToggle = byId<HTMLButtonElement>('btn-sidebar-toggle')
 const sidebarResizer = byId<HTMLElement>('sidebar-resizer')
 const toastEl = byId<HTMLElement>('toast')
 const unsavedModal = byId<HTMLElement>('unsaved-modal')
@@ -151,6 +152,8 @@ function updateSidebarState(): void {
   statusOutline.classList.toggle('active', outlineActive)
   statusFiles.setAttribute('aria-pressed', String(filesActive))
   statusOutline.setAttribute('aria-pressed', String(outlineActive))
+  sidebarToggle.setAttribute('aria-expanded', String(visible))
+  sidebarToggle.classList.toggle('active', visible)
 }
 
 function syncMenuChecks(): void {
@@ -622,6 +625,7 @@ tabFiles.addEventListener('click', () => toggleSidebarTab('files'))
 tabOutline.addEventListener('click', () => toggleSidebarTab('outline'))
 statusFiles.addEventListener('click', () => toggleSidebarTab('files'))
 statusOutline.addEventListener('click', () => toggleSidebarTab('outline'))
+sidebarToggle.addEventListener('click', toggleSidebar)
 setupSidebarResize()
 refreshButton.addEventListener('click', () => {
   if (currentFolder !== null) {

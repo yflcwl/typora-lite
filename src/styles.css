@@ -72,18 +72,49 @@ body {
 }
 
 /* Menu bar */
-#menubar {
+#topbar {
   flex: none;
   height: 30px;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 6px;
+  padding: 0 6px 0 4px;
   background: var(--menubar-bg);
   border-bottom: 1px solid var(--border);
-  user-select: none;
   position: relative;
   z-index: 30;
+}
+
+#btn-sidebar-toggle {
+  flex: none;
+  width: 26px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#btn-sidebar-toggle:hover,
+#btn-sidebar-toggle.active {
+  background: var(--hover);
+}
+
+#menubar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 0 2px;
+  background: transparent;
+  user-select: none;
+  position: relative;
 }
 
 .menubar-menu {
