@@ -81,7 +81,7 @@ Typora 需要付费，用户希望免费自用，并用自己的方式重写一�
   - 未保存提示：使用应用内自绘的三选弹窗“保存 / 不保存 / 取消”，新建、切换文件、退出共用同一流程。未命名文档选“保存”会走另存为；另存为被取消或写入失败时中止原操作。关闭窗口通过 Tauri `onCloseRequested` 异步拦截，保存成功后才能真正关闭。
   - 出错时用 toast 显示错误信息，不崩溃。
 - **Vditor 资源本地化**：复制 Vditor 4.0.1 的 `dist` 到前端静态资源目录，页面通过相对路径加载，离线可用。裁剪掉 v0.1 不用的重型扩展资源（MathJax、Graphviz、ECharts、markmap、abcjs、smiles-drawer、flowchart.js、wavedrom、plantuml），保留 IR/SV 所需：入口 JS/CSS、lute、KaTeX、highlight.js（github / github-dark）、icons（ant）、i18n（zh_CN）、content-theme（light / dark）、images，以及用于 Mermaid 图表渲染的 `js/mermaid`。
-- **主题**：浅色 / 深色切换，同时切换应用外壳、Vditor UI 主题、内容主题和代码高亮主题；选择保存在 `localStorage` 键 `typora-lite:theme`。样式参考 Typora 的 GitHub 风格浅色与深色排版（内容区居中限宽约 860px、标题分隔线、代码块/引用/表格样式、衬线感标题等），**不复制 Typora 的 CSS/图片/主题文件**。
+- **主题**：浅色 / 深色切换，同时切换应用外壳、Vditor UI 主题、内容主题和代码高亮主题；选择保存在 `localStorage` 键 `typora-lite:theme`。浅色主题采用 ChatGPT 风格白色系界面（纯白编辑区与顶栏、#f9f9f9 侧边栏、浅灰分隔线、接近黑色的正文），深色主题沿用深色配色；排版参考 Typora 的 GitHub 风格（内容区居中限宽约 860px、标题分隔线、代码块/引用/表格样式等），**不复制 Typora 的 CSS/图片/主题文件**。
 - **打包**：使用 Tauri CLI 构建 Windows 产物（NSIS 安装包与可执行文件），提供简单应用图标与窗口标题。
 
 ### 不做（v0.1 非目标）
