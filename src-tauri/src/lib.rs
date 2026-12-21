@@ -2,12 +2,150 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const IMAGE_EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"];
+
 fn is_markdown_path(path: &Path) -> bool {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
         .map(|value| value.to_ascii_lowercase());
     matches!(extension.as_deref(), Some("md") | Some("markdown"))
+}
+
+fn is_image_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .map(|value| IMAGE_EXTENSIONS.contains(&value.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+            {
+                decoded.push((high << 4) | low);
+                index += 3;
+                continue;
+            }
+        }
+        decoded.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+fn sanitize_image_file_name(file_name: &str) -> Result<String, String> {
+    let last_segment = Path::new(file_name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "无效的图片文件名".to_string())?;
+    let (stem, extension) = last_segment
+        .rsplit_once('.')
+        .ok_or_else(|| "缺少图片扩展名".to_string())?;
+    let extension = extension.to_ascii_lowercase();
+    if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+        return Err(format!("不支持的图片格式：{extension}"));
+    }
+    let sanitized_stem: String = stem
+        .chars()
+        .map(|character| {
+            if character.is_control()
+                || character.is_whitespace()
+                || matches!(
+                    character,
+                    '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '(' | ')' | '[' | ']' | '#'
+                        | '%'
+                )
+            {
+                '_'
+            } else {
+                character
+            }
+        })
+        .collect();
+    if sanitized_stem.is_empty() {
+        return Err("图片文件名为空".to_string());
+    }
+    Ok(format!("{sanitized_stem}.{extension}"))
+}
+
+fn save_image_bytes(document_path: &str, file_name: &str, bytes: &[u8]) -> Result<String, String> {
+    let doc_path = Path::new(document_path);
+    let parent = doc_path
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let doc_stem = doc_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "无效的文档路径".to_string())?;
+    let dir_name = format!("{doc_stem}.assets");
+    let dir_path = parent.join(&dir_name);
+    fs::create_dir_all(&dir_path).map_err(|error| error.to_string())?;
+    let sanitized = sanitize_image_file_name(file_name)?;
+    let (stem, extension) = sanitized.rsplit_once('.').unwrap();
+    let mut target = dir_path.join(&sanitized);
+    let mut index = 1;
+    while target.exists() {
+        target = dir_path.join(format!("{stem}-{index}.{extension}"));
+        index += 1;
+    }
+    fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    let final_name = target
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "无效的图片文件名".to_string())?;
+    Ok(format!("./{dir_name}/{final_name}"))
+}
+
+fn read_image_bytes(document_path: &str, image_src: &str) -> Result<Vec<u8>, String> {
+    let image_src = image_src.trim();
+    if image_src.is_empty() {
+        return Err("图片路径为空".to_string());
+    }
+    let lower = image_src.to_ascii_lowercase();
+    if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+        || lower.starts_with("file:")
+        || image_src.starts_with("\\\\")
+        || image_src.starts_with("//")
+    {
+        return Err("不支持读取远程或网络图片".to_string());
+    }
+    let src_path = Path::new(image_src);
+    let resolved = if src_path.is_absolute() {
+        src_path.to_path_buf()
+    } else {
+        let doc_path = Path::new(document_path);
+        let parent = doc_path
+            .parent()
+            .filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        parent.join(src_path)
+    };
+    if !is_image_path(&resolved) {
+        return Err("不支持的图片格式".to_string());
+    }
+    if !resolved.is_file() {
+        return Err("图片文件不存在".to_string());
+    }
+    fs::read(&resolved).map_err(|error| error.to_string())
 }
 
 fn find_startup_file<I>(args: I) -> Option<String>
@@ -43,6 +181,32 @@ fn read_markdown_file(path: String) -> Result<String, String> {
 #[tauri::command]
 fn write_markdown_file(path: String, content: String) -> Result<(), String> {
     fs::write(&path, content).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn save_image(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("无效的图片数据".to_string());
+    };
+    let header_value = |name: &str| -> Result<String, String> {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(percent_decode)
+            .ok_or_else(|| format!("缺少请求头：{name}"))
+    };
+    let document_path = header_value("x-document-path")?;
+    let file_name = header_value("x-file-name")?;
+    save_image_bytes(&document_path, &file_name, bytes)
+}
+
+#[tauri::command]
+fn read_image_file(
+    document_path: String,
+    image_src: String,
+) -> Result<tauri::ipc::Response, String> {
+    read_image_bytes(&document_path, &image_src).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
@@ -84,7 +248,9 @@ pub fn run() {
             read_markdown_file,
             write_markdown_file,
             list_directory,
-            get_startup_file
+            get_startup_file,
+            save_image,
+            read_image_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -204,5 +370,94 @@ mod tests {
         ];
 
         assert_eq!(find_startup_file(args), None);
+    }
+
+    #[test]
+    fn saves_image_to_assets_dir_and_returns_relative_path() {
+        let dir = tempdir().unwrap();
+        let doc = dir.path().join("note.md");
+        let rel = save_image_bytes(&doc.to_string_lossy(), "photo.png", &[1, 2, 3]).unwrap();
+        assert_eq!(rel, "./note.assets/photo.png");
+        assert_eq!(
+            fs::read(dir.path().join("note.assets").join("photo.png")).unwrap(),
+            vec![1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn adds_suffix_for_duplicate_image_names() {
+        let dir = tempdir().unwrap();
+        let doc = dir.path().join("note.md").to_string_lossy().into_owned();
+        assert_eq!(
+            save_image_bytes(&doc, "photo.png", &[1]).unwrap(),
+            "./note.assets/photo.png"
+        );
+        assert_eq!(
+            save_image_bytes(&doc, "photo.png", &[2]).unwrap(),
+            "./note.assets/photo-1.png"
+        );
+    }
+
+    #[test]
+    fn sanitizes_image_name_and_blocks_path_traversal() {
+        let dir = tempdir().unwrap();
+        let doc = dir.path().join("note.md").to_string_lossy().into_owned();
+        let rel = save_image_bytes(&doc, "../截图 (1)#%.png", &[1]).unwrap();
+        assert_eq!(rel, "./note.assets/截图__1___.png");
+        assert!(dir
+            .path()
+            .join("note.assets")
+            .join("截图__1___.png")
+            .is_file());
+    }
+
+    #[test]
+    fn rejects_unsupported_extensions_and_empty_names() {
+        let dir = tempdir().unwrap();
+        let doc = dir.path().join("note.md").to_string_lossy().into_owned();
+        assert!(save_image_bytes(&doc, "note.txt", &[1]).is_err());
+        assert!(save_image_bytes(&doc, "", &[1]).is_err());
+    }
+
+    #[test]
+    fn reads_relative_absolute_and_parent_relative_images() {
+        let dir = tempdir().unwrap();
+        let doc_dir = dir.path().join("docs");
+        fs::create_dir_all(doc_dir.join("assets")).unwrap();
+        fs::write(doc_dir.join("assets").join("a.png"), [9, 8]).unwrap();
+        fs::write(dir.path().join("outside.png"), [7]).unwrap();
+        let doc = doc_dir.join("note.md").to_string_lossy().into_owned();
+        assert_eq!(
+            read_image_bytes(&doc, "./assets/a.png").unwrap(),
+            vec![9, 8]
+        );
+        assert_eq!(read_image_bytes(&doc, "../outside.png").unwrap(), vec![7]);
+        let abs = doc_dir
+            .join("assets")
+            .join("a.png")
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(read_image_bytes(&doc, &abs).unwrap(), vec![9, 8]);
+    }
+
+    #[test]
+    fn rejects_remote_and_unc_image_sources() {
+        let dir = tempdir().unwrap();
+        let doc = dir.path().join("note.md").to_string_lossy().into_owned();
+        for src in [
+            "https://example.com/a.png",
+            "http://example.com/a.png",
+            "data:image/png;base64,AAAA",
+            "blob:http://localhost/x",
+            r"\\server\share\a.png",
+            "//server/share/a.png",
+        ] {
+            assert!(read_image_bytes(&doc, src).is_err(), "should reject {src}");
+        }
+    }
+
+    #[test]
+    fn decodes_percent_encoded_headers() {
+        assert_eq!(percent_decode("a%20b%E4%B8%AD"), "a b中");
     }
 }
