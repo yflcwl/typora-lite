@@ -8,7 +8,13 @@ import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
 import { shortcutToCommand } from './shortcuts'
 import { countStats, formatStats } from './stats'
-import { chooseFolder, listDirectory, tauriGateway } from './tauri'
+import {
+  chooseFolder,
+  listDirectory,
+  readClipboardText,
+  tauriGateway,
+  writeClipboardText,
+} from './tauri'
 import { FileTree } from './tree'
 
 const THEME_KEY = 'typora-lite:theme'
@@ -128,6 +134,143 @@ function toggleSidebar(): void {
   syncMenuChecks()
 }
 
+function clickEditorToolbar(name: string): void {
+  if (!editor.clickToolbar(name)) {
+    showToast('当前操作不可用', true)
+  }
+}
+
+function setEditorHeading(level: 0 | 1 | 2 | 3 | 4 | 5 | 6): void {
+  if (!editor.setHeading(level)) {
+    showToast('当前操作不可用', true)
+  }
+}
+
+function toggleSourceMode(): void {
+  const next = !editor.isSourceMode()
+  editor.setSourceMode(next)
+  statusMode.textContent = editor.isSourceMode() ? '源代码模式' : '即时渲染'
+  syncMenuChecks()
+  if (!next) {
+    refreshOutline()
+  }
+}
+
+function markFocusBlock(): void {
+  const content = editorContainer.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
+  if (!content) {
+    return
+  }
+  content.querySelectorAll('.focus-current').forEach((element) => {
+    element.classList.remove('focus-current')
+  })
+  const selection = window.getSelection()
+  if (!selection || !selection.anchorNode) {
+    return
+  }
+  let node: Node | null = selection.anchorNode
+  while (node && node.parentElement !== content) {
+    node = node.parentElement
+  }
+  if (node instanceof HTMLElement) {
+    node.classList.add('focus-current')
+  }
+}
+
+function onFocusSelectionChange(): void {
+  if (document.documentElement.classList.contains('focus-mode')) {
+    markFocusBlock()
+  }
+}
+
+function toggleFocusMode(): void {
+  const enabled = !document.documentElement.classList.contains('focus-mode')
+  document.documentElement.classList.toggle('focus-mode', enabled)
+  if (enabled) {
+    markFocusBlock()
+    document.addEventListener('selectionchange', onFocusSelectionChange)
+  } else {
+    document.removeEventListener('selectionchange', onFocusSelectionChange)
+    editorContainer.querySelectorAll('.focus-current').forEach((element) => {
+      element.classList.remove('focus-current')
+    })
+  }
+  syncMenuChecks()
+}
+
+let typewriterFrame = 0
+
+function centerTypewriter(): void {
+  if (!typewriterOn || editor.isSourceMode()) {
+    return
+  }
+  const scroller = editorContainer.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
+  if (!scroller) {
+    return
+  }
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) {
+    return
+  }
+  const range = selection.getRangeAt(0)
+  if (!scroller.contains(range.startContainer)) {
+    return
+  }
+  let rect = range.getBoundingClientRect()
+  if (rect.height === 0 && rect.top === 0) {
+    const node = range.startContainer
+    const element = node instanceof Element ? node : node.parentElement
+    if (element) {
+      rect = element.getBoundingClientRect()
+    }
+  }
+  const containerRect = scroller.getBoundingClientRect()
+  const delta = rect.top + rect.height / 2 - (containerRect.top + containerRect.height / 2)
+  if (Math.abs(delta) > 1) {
+    scroller.scrollTop += delta
+  }
+}
+
+function scheduleTypewriterCenter(): void {
+  if (!typewriterOn || editor.isSourceMode() || typewriterFrame !== 0) {
+    return
+  }
+  typewriterFrame = window.requestAnimationFrame(() => {
+    typewriterFrame = 0
+    centerTypewriter()
+  })
+}
+
+function toggleTypewriterMode(): void {
+  typewriterOn = !typewriterOn
+  editor.setTypewriterMode(typewriterOn)
+  syncMenuChecks()
+  if (typewriterOn) {
+    window.requestAnimationFrame(() => centerTypewriter())
+  }
+}
+
+async function toggleFullscreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen()
+    } else {
+      await document.documentElement.requestFullscreen()
+    }
+  } catch (error) {
+    showToast(`全屏切换失败：${errorDetail(error)}`, true)
+  }
+  syncMenuChecks()
+}
+
+async function withClipboardError(action: () => Promise<void>): Promise<void> {
+  try {
+    await action()
+  } catch (error) {
+    showToast(`剪贴板操作失败：${errorDetail(error)}`, true)
+  }
+}
+
 function setNativeTitle(title: string): void {
   try {
     void getCurrentWindow()
@@ -235,6 +378,109 @@ async function handleCommand(command: MenuCommand): Promise<void> {
       case 'file.quit':
         closeWindow()
         break
+      case 'edit.undo':
+        clickEditorToolbar('undo')
+        break
+      case 'edit.redo':
+        clickEditorToolbar('redo')
+        break
+      case 'edit.copy': {
+        const selection = editor.getSelectionText()
+        if (selection) {
+          await withClipboardError(() => writeClipboardText(selection))
+        }
+        break
+      }
+      case 'edit.cut': {
+        const selection = editor.getSelectionText()
+        if (selection) {
+          await withClipboardError(async () => {
+            await writeClipboardText(selection)
+            editor.deleteSelection()
+          })
+        }
+        break
+      }
+      case 'edit.paste':
+        await withClipboardError(async () => {
+          const text = await readClipboardText()
+          if (text) {
+            editor.insertText(text)
+          }
+        })
+        break
+      case 'edit.select-all':
+        editor.selectAll()
+        break
+      case 'paragraph.h1':
+        setEditorHeading(1)
+        break
+      case 'paragraph.h2':
+        setEditorHeading(2)
+        break
+      case 'paragraph.h3':
+        setEditorHeading(3)
+        break
+      case 'paragraph.h4':
+        setEditorHeading(4)
+        break
+      case 'paragraph.h5':
+        setEditorHeading(5)
+        break
+      case 'paragraph.h6':
+        setEditorHeading(6)
+        break
+      case 'paragraph.p':
+        setEditorHeading(0)
+        break
+      case 'paragraph.quote':
+        clickEditorToolbar('quote')
+        break
+      case 'paragraph.ordered-list':
+        clickEditorToolbar('ordered-list')
+        break
+      case 'paragraph.unordered-list':
+        clickEditorToolbar('list')
+        break
+      case 'paragraph.task-list':
+        clickEditorToolbar('check')
+        break
+      case 'paragraph.code-block':
+        clickEditorToolbar('code')
+        break
+      case 'paragraph.math-block':
+        editor.insertMathBlock()
+        break
+      case 'paragraph.table':
+        clickEditorToolbar('table')
+        break
+      case 'format.bold':
+        clickEditorToolbar('bold')
+        break
+      case 'format.italic':
+        clickEditorToolbar('italic')
+        break
+      case 'format.strike':
+        clickEditorToolbar('strike')
+        break
+      case 'format.inline-code':
+        clickEditorToolbar('inline-code')
+        break
+      case 'format.link':
+        clickEditorToolbar('link')
+        break
+      case 'view.source':
+        toggleSourceMode()
+        break
+      case 'view.focus':
+        toggleFocusMode()
+        break
+      case 'view.typewriter':
+        toggleTypewriterMode()
+        break
+      case 'view.fullscreen':
+        await toggleFullscreen()
+        break
       case 'theme.light':
         applyTheme('light', true)
         break
@@ -284,6 +530,14 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault()
   void handleCommand(command)
 })
+
+document.addEventListener('fullscreenchange', () => {
+  syncMenuChecks()
+})
+
+editorContainer.addEventListener('input', scheduleTypewriterCenter, true)
+editorContainer.addEventListener('keyup', scheduleTypewriterCenter, true)
+document.addEventListener('selectionchange', scheduleTypewriterCenter)
 
 let closing = false
 try {
