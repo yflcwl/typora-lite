@@ -56,6 +56,20 @@
         </div>
       </div>
     </div>
+    <div id="table-modal" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="table-dialog-title">
+        <h2 id="table-dialog-title">插入表格</h2>
+        <div class="table-form">
+          <label class="table-field">行数<input id="table-rows" type="number" min="1" max="50" value="3" /></label>
+          <label class="table-field">列数<input id="table-cols" type="number" min="1" max="50" value="3" /></label>
+        </div>
+        <p id="table-error" class="modal-error" hidden></p>
+        <div class="modal-actions">
+          <button id="table-cancel" type="button">取消</button>
+          <button id="table-confirm" type="button">确定</button>
+        </div>
+      </div>
+    </div>
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
   <script src="/vditor/dist/index.min.js"></script>
