@@ -7,6 +7,7 @@ import { DocumentController, type DocumentState } from './files'
 import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
 import { setupCodeBlockEnhancements } from './code-blocks'
+import { setupIrBlockEditing } from './ir-block-editing'
 import { bindShortcutHandler } from './shortcuts'
 import { countStats, formatStats } from './stats'
 import {
@@ -397,6 +398,7 @@ const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
 
 await editor.ready
 setupCodeBlockEnhancements(editorContainer)
+setupIrBlockEditing(editorContainer)
 
 const tree = new FileTree(treeEl, {
   listDirectory,

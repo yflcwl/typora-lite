@@ -844,3 +844,58 @@ html[data-theme='dark'] #unsaved-save {
   background: #c0392b;
   color: #ffffff;
 }
+
+/* Narrow window: keep the layout usable when shrunk very small */
+@media (max-width: 480px) {
+  #topbar {
+    height: auto;
+    min-height: 30px;
+    flex-wrap: wrap;
+  }
+
+  #menubar {
+    min-width: 0;
+    height: auto;
+    min-height: 30px;
+    flex-wrap: wrap;
+  }
+
+  .menubar-label {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .workspace {
+    position: relative;
+  }
+
+  #sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 25;
+    max-width: 85vw;
+    box-shadow: var(--shadow);
+  }
+
+  #sidebar-resizer {
+    display: none;
+  }
+
+  #editor .vditor-ir .vditor-reset {
+    padding: 16px 14px 80px !important;
+  }
+
+  #statusbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  #status-count {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
