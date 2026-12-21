@@ -1,7 +1,10 @@
+import type { EditorSelectionSnapshot } from './images'
+
 export type EditorTheme = 'light' | 'dark'
 
 export interface EditorCallbacks {
   onInput(value: string): void
+  onUploadImages?(files: File[]): Promise<void>
 }
 
 export interface EditorHandle {
@@ -21,6 +24,8 @@ export interface EditorHandle {
   setSourceMode(enabled: boolean): void
   isSourceMode(): boolean
   setTypewriterMode(enabled: boolean): void
+  captureSelection(): EditorSelectionSnapshot
+  insertMarkdownAt(markdown: string, selection: EditorSelectionSnapshot): void
 }
 
 function isDark(theme: EditorTheme): boolean {
@@ -54,6 +59,14 @@ export function createEditor(
     counter: { enable: false },
     outline: { enable: false, position: 'left' },
     typewriterMode: false,
+    upload: {
+      accept: 'image/*',
+      multiple: true,
+      handler: async (files: File[]) => {
+        await callbacks.onUploadImages?.(files)
+        return null
+      },
+    },
     toolbarConfig: { hide: true, pin: false },
     toolbar: [
       'headings',
@@ -242,6 +255,54 @@ export function createEditor(
       if (enabled) {
         vditor.focus()
       }
+    },
+
+    captureSelection: (): EditorSelectionSnapshot => {
+      if (!readyFlag) {
+        return { mode: 'ir', range: null, start: 0, end: 0 }
+      }
+      if (vditor.getCurrentMode() === 'sv') {
+        const source = container.querySelector<HTMLTextAreaElement>('.vditor-sv')
+        return {
+          mode: 'sv',
+          range: null,
+          start: source ? source.selectionStart : 0,
+          end: source ? source.selectionEnd : 0,
+        }
+      }
+      const selection = window.getSelection()
+      const range =
+        selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null
+      return { mode: 'ir', range, start: 0, end: 0 }
+    },
+
+    insertMarkdownAt: (markdown: string, snapshot: EditorSelectionSnapshot) => {
+      if (!readyFlag) {
+        return
+      }
+      if (snapshot.mode === 'sv') {
+        vditor.focus()
+        const source = container.querySelector<HTMLTextAreaElement>('.vditor-sv')
+        if (source) {
+          source.setSelectionRange(snapshot.start, snapshot.end)
+        }
+        vditor.insertMD(markdown)
+        return
+      }
+      vditor.focus()
+      const reset = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
+      if (
+        reset &&
+        snapshot.range &&
+        reset.contains(snapshot.range.commonAncestorContainer)
+      ) {
+        const selection = window.getSelection()
+        if (selection) {
+          selection.removeAllRanges()
+          selection.addRange(snapshot.range)
+        }
+      }
+      vditor.insertMD(markdown)
     },
   }
 }
