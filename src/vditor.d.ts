@@ -18,7 +18,8 @@ interface VditorInstance {
 }
 
 interface HljsInstance {
-  getLanguage(language: string): unknown
+  getLanguage(language: string): { aliases?: string[] } | undefined
+  listLanguages(): string[]
   highlight(
     code: string,
     options: { language: string; ignoreIllegals?: boolean },
