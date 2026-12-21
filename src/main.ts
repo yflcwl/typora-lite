@@ -6,7 +6,7 @@ import { fileNameFromPath, windowTitle } from './file-state'
 import { DocumentController, type DocumentState } from './files'
 import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
-import { shortcutToCommand } from './shortcuts'
+import { bindShortcutHandler } from './shortcuts'
 import { countStats, formatStats } from './stats'
 import {
   chooseFolder,
@@ -83,13 +83,16 @@ function showToast(message: string, isError = false, ms?: number): void {
 let outlineTimer: number | null = null
 let currentFolder: string | null = null
 let typewriterOn = false
+let lastMarkdown = ''
+let lastWindowTitle = ''
+let lastActivePath: string | null | undefined = undefined
 
-function refreshStats(): void {
-  statusCount.textContent = formatStats(countStats(editor.getValue()))
+function refreshStats(markdown = lastMarkdown): void {
+  statusCount.textContent = formatStats(countStats(markdown))
 }
 
-function refreshOutline(): void {
-  const headings = extractHeadings(editor.getValue())
+function refreshOutline(markdown = lastMarkdown): void {
+  const headings = extractHeadings(markdown)
   renderOutline(outlineEl, headings, (heading) => {
     const elements = editorContainer.querySelectorAll<HTMLElement>(
       '.vditor-ir .vditor-reset h1, .vditor-ir .vditor-reset h2, .vditor-ir .vditor-reset h3, ' +
@@ -105,7 +108,7 @@ function scheduleOutline(): void {
   }
   outlineTimer = window.setTimeout(() => {
     outlineTimer = null
-    refreshOutline()
+    refreshOutline(lastMarkdown)
   }, 200)
 }
 
@@ -150,10 +153,10 @@ function toggleSourceMode(): void {
   const next = !editor.isSourceMode()
   editor.setSourceMode(next)
   statusMode.textContent = editor.isSourceMode() ? '源代码模式' : '即时渲染'
+  lastMarkdown = editor.getValue()
+  refreshStats(lastMarkdown)
+  refreshOutline(lastMarkdown)
   syncMenuChecks()
-  if (!next) {
-    refreshOutline()
-  }
 }
 
 function markFocusBlock(): void {
@@ -285,9 +288,10 @@ const initialTheme = loadTheme()
 document.documentElement.dataset.theme = initialTheme
 
 const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
-  onInput: () => {
-    controller.notifyInput()
-    refreshStats()
+  onInput: (value) => {
+    lastMarkdown = value
+    controller.notifyInput(value)
+    refreshStats(value)
     scheduleOutline()
   },
 })
@@ -304,11 +308,15 @@ const tree = new FileTree(treeEl, {
 
 function onStateChange(state: DocumentState): void {
   const title = windowTitle(state.path, state.dirty)
-  document.title = title
-  setNativeTitle(title)
-  tree.setActive(state.path)
-  refreshOutline()
-  refreshStats()
+  if (title !== lastWindowTitle) {
+    lastWindowTitle = title
+    document.title = title
+    setNativeTitle(title)
+  }
+  if (state.path !== lastActivePath) {
+    lastActivePath = state.path
+    tree.setActive(state.path)
+  }
 }
 
 const controller = new DocumentController({
@@ -316,6 +324,11 @@ const controller = new DocumentController({
   editor,
   promptUnsaved: askUnsaved,
   onStateChange,
+  onDocumentLoaded: (content) => {
+    lastMarkdown = content
+    refreshStats(content)
+    refreshOutline(content)
+  },
   onError: (message) => showToast(message, true),
 })
 
@@ -519,16 +532,11 @@ refreshButton.addEventListener('click', () => {
   }
 })
 
-window.addEventListener('keydown', (event) => {
-  if (!unsavedModal.hidden) {
-    return
-  }
-  const command = shortcutToCommand(event)
-  if (!command) {
-    return
-  }
-  event.preventDefault()
-  void handleCommand(command)
+bindShortcutHandler(window, {
+  isModalOpen: () => !unsavedModal.hidden,
+  onCommand: (command) => {
+    void handleCommand(command)
+  },
 })
 
 document.addEventListener('fullscreenchange', () => {
@@ -559,9 +567,13 @@ try {
 }
 
 document.title = windowTitle(null, false)
+lastWindowTitle = document.title
+lastMarkdown = ''
+lastActivePath = null
 setNativeTitle(document.title)
 statusMode.textContent = '即时渲染'
 syncMenuChecks()
-refreshStats()
-refreshOutline()
+refreshStats('')
+refreshOutline('')
+tree.setActive(null)
 tree.setRoot(null)

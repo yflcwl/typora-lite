@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { shortcutToCommand, type KeyInput } from './shortcuts'
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import {
+  bindShortcutHandler,
+  shortcutToCommand,
+  type KeyInput,
+} from './shortcuts'
 
 function key(keyValue: string, overrides: Partial<KeyInput> = {}): KeyInput {
   return {
@@ -83,5 +88,94 @@ describe('shortcutToCommand', () => {
     expect(shortcutToCommand(key('q', { ctrlKey: true }))).toBeNull()
     expect(shortcutToCommand(key('s', { ctrlKey: true, metaKey: true }))).toBeNull()
     expect(shortcutToCommand(key('Enter'))).toBeNull()
+  })
+})
+
+describe('bindShortcutHandler', () => {
+  it('intercepts_mapped_shortcuts_before_editor_element_handler', () => {
+    document.body.innerHTML = '<div id="editor" contenteditable="true">格式文字</div>'
+    const editor = document.getElementById('editor') as HTMLDivElement
+    const editorHandler = vi.fn()
+    editor.addEventListener('keydown', editorHandler)
+    const onCommand = vi.fn()
+    const unbind = bindShortcutHandler(window, {
+      isModalOpen: () => false,
+      onCommand,
+    })
+
+    try {
+      const event = new KeyboardEvent('keydown', {
+        key: 'b',
+        code: 'KeyB',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      editor.dispatchEvent(event)
+
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith('format.bold')
+      expect(editorHandler).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(true)
+    } finally {
+      unbind()
+    }
+  })
+
+  it('ignores_mapped_shortcuts_while_modal_open', () => {
+    document.body.innerHTML = '<div id="editor" contenteditable="true">x</div>'
+    const editor = document.getElementById('editor') as HTMLDivElement
+    const editorHandler = vi.fn()
+    editor.addEventListener('keydown', editorHandler)
+    const onCommand = vi.fn()
+    const unbind = bindShortcutHandler(window, {
+      isModalOpen: () => true,
+      onCommand,
+    })
+
+    try {
+      const event = new KeyboardEvent('keydown', {
+        key: 'b',
+        code: 'KeyB',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      editor.dispatchEvent(event)
+
+      expect(onCommand).not.toHaveBeenCalled()
+      expect(editorHandler).toHaveBeenCalledTimes(1)
+      expect(event.defaultPrevented).toBe(false)
+    } finally {
+      unbind()
+    }
+  })
+
+  it('does_not_intercept_unmapped_keys', () => {
+    document.body.innerHTML = '<div id="editor" contenteditable="true">x</div>'
+    const editor = document.getElementById('editor') as HTMLDivElement
+    const editorHandler = vi.fn()
+    editor.addEventListener('keydown', editorHandler)
+    const onCommand = vi.fn()
+    const unbind = bindShortcutHandler(window, {
+      isModalOpen: () => false,
+      onCommand,
+    })
+
+    try {
+      const event = new KeyboardEvent('keydown', {
+        key: 'c',
+        code: 'KeyC',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      editor.dispatchEvent(event)
+
+      expect(onCommand).not.toHaveBeenCalled()
+      expect(editorHandler).toHaveBeenCalledTimes(1)
+      expect(event.defaultPrevented).toBe(false)
+    } finally {
+      unbind()
+    }
   })
 })

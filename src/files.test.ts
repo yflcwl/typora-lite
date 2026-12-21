@@ -40,14 +40,24 @@ function setup(options: {
   const promptUnsaved = vi.fn(async () => options.prompt ?? 'cancel')
   const states: DocumentState[] = []
   const onError = vi.fn()
+  const onDocumentLoaded = vi.fn<(content: string) => void>()
   const controller = new DocumentController({
     gateway,
     editor,
     promptUnsaved,
     onStateChange: (state) => states.push(state),
     onError,
+    onDocumentLoaded,
   })
-  return { controller, editor, gateway, promptUnsaved, states, onError }
+  return {
+    controller,
+    editor,
+    gateway,
+    promptUnsaved,
+    states,
+    onError,
+    onDocumentLoaded,
+  }
 }
 
 describe('DocumentController', () => {
@@ -234,6 +244,36 @@ describe('DocumentController', () => {
     expect(read).not.toHaveBeenCalled()
     expect(promptUnsaved).not.toHaveBeenCalled()
     expect(editor.getValue()).toBe('xy')
+  })
+
+  it('notify_input_reuses_provided_content_without_reading_editor', async () => {
+    const { controller, editor, states } = setup({
+      gateway: { read: vi.fn(async () => 'x') },
+    })
+    await controller.openPath('a.md')
+    const readSpy = vi.spyOn(editor, 'getValue')
+    editor.setRaw('xy')
+
+    controller.notifyInput('xy')
+
+    expect(readSpy).not.toHaveBeenCalled()
+    expect(states.at(-1)).toEqual({ path: 'a.md', dirty: true })
+  })
+
+  it('load_reports_normalized_content_to_ui_callback', async () => {
+    const editor = createFakeEditor('', (value) => value.replace(/\r\n/g, '\n'))
+    const { controller, onDocumentLoaded } = setup({
+      editor,
+      gateway: { read: vi.fn(async () => 'line1\r\nline2\r\n') },
+    })
+
+    await controller.openPath('a.md')
+    expect(onDocumentLoaded).toHaveBeenLastCalledWith('line1\nline2\n')
+    expect(onDocumentLoaded).toHaveBeenCalledTimes(1)
+
+    await controller.newDocument()
+    expect(onDocumentLoaded).toHaveBeenLastCalledWith('')
+    expect(onDocumentLoaded).toHaveBeenCalledTimes(2)
   })
 
   it('read_failure_keeps_current_document', async () => {

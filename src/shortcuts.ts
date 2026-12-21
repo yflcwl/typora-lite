@@ -9,6 +9,31 @@ export interface KeyInput {
   metaKey?: boolean
 }
 
+export interface ShortcutBindingOptions {
+  isModalOpen(): boolean
+  onCommand(command: MenuCommand): void
+}
+
+export function bindShortcutHandler(
+  target: Window,
+  options: ShortcutBindingOptions,
+): () => void {
+  const listener = (event: KeyboardEvent): void => {
+    if (options.isModalOpen()) {
+      return
+    }
+    const command = shortcutToCommand(event)
+    if (!command) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    options.onCommand(command)
+  }
+  target.addEventListener('keydown', listener, true)
+  return () => target.removeEventListener('keydown', listener, true)
+}
+
 export function shortcutToCommand(event: KeyInput): MenuCommand | null {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
   const code = event.code

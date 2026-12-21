@@ -22,6 +22,7 @@ export interface DocumentControllerOptions {
   editor: EditorPort
   promptUnsaved: (fileName: string) => Promise<UnsavedChoice>
   onStateChange?: (state: DocumentState) => void
+  onDocumentLoaded?: (content: string) => void
   onError?: (message: string) => void
 }
 
@@ -45,8 +46,8 @@ export class DocumentController {
     return isDirty(this.options.editor.getValue(), this.savedContent)
   }
 
-  notifyInput(): void {
-    this.emitState()
+  notifyInput(content?: string): void {
+    this.emitState(content)
   }
 
   async confirmUnsavedChanges(): Promise<boolean> {
@@ -128,7 +129,8 @@ export class DocumentController {
     this.options.editor.setValue(content)
     this.path = path
     this.savedContent = this.options.editor.getValue()
-    this.emitState()
+    this.options.onDocumentLoaded?.(this.savedContent)
+    this.emitState(this.savedContent)
   }
 
   private async writeTo(path: string): Promise<boolean> {
@@ -141,14 +143,15 @@ export class DocumentController {
     }
     this.path = path
     this.savedContent = content
-    this.emitState()
+    this.emitState(content)
     return true
   }
 
-  private emitState(): void {
+  private emitState(content?: string): void {
+    const current = content ?? this.options.editor.getValue()
     this.options.onStateChange?.({
       path: this.path,
-      dirty: this.isDirty(),
+      dirty: isDirty(current, this.savedContent),
     })
   }
 
