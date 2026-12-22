@@ -50,6 +50,22 @@ export class DocumentController {
     this.emitState(content)
   }
 
+  updatePath(path: string): void {
+    if (this.path === null) {
+      return
+    }
+    this.path = path
+    this.emitState()
+  }
+
+  detachPath(): void {
+    if (this.path === null) {
+      return
+    }
+    this.path = null
+    this.emitState()
+  }
+
   async confirmUnsavedChanges(): Promise<boolean> {
     if (!this.isDirty()) {
       return true

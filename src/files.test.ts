@@ -276,6 +276,41 @@ describe('DocumentController', () => {
     expect(onDocumentLoaded).toHaveBeenCalledTimes(2)
   })
 
+  it('update_path_retargets_save_and_keeps_dirty_state', async () => {
+    const { controller, editor, gateway, states } = setup({
+      gateway: { read: vi.fn(async () => 'x') },
+    })
+    await controller.openPath('C:\\notes\\a.md')
+    editor.setRaw('xy')
+
+    controller.updatePath('C:\\notes\\renamed.md')
+
+    expect(controller.currentPath).toBe('C:\\notes\\renamed.md')
+    expect(states.at(-1)).toEqual({ path: 'C:\\notes\\renamed.md', dirty: true })
+    await expect(controller.save()).resolves.toBe(true)
+    expect(gateway.write).toHaveBeenCalledWith('C:\\notes\\renamed.md', 'xy')
+  })
+
+  it('update_path_is_ignored_for_untitled_document', () => {
+    const { controller, states } = setup()
+    controller.updatePath('C:\\notes\\a.md')
+    expect(controller.currentPath).toBeNull()
+    expect(states).toHaveLength(0)
+  })
+
+  it('detach_path_clears_path_and_keeps_content', async () => {
+    const { controller, editor, states } = setup({
+      gateway: { read: vi.fn(async () => 'x') },
+    })
+    await controller.openPath('C:\\notes\\a.md')
+
+    controller.detachPath()
+
+    expect(controller.currentPath).toBeNull()
+    expect(editor.getValue()).toBe('x')
+    expect(states.at(-1)).toEqual({ path: null, dirty: false })
+  })
+
   it('read_failure_keeps_current_document', async () => {
     const read = vi.fn(async () => 'x')
     const { controller, editor, onError } = setup({

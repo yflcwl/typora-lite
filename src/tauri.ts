@@ -44,6 +44,22 @@ export async function listDirectory(path: string): Promise<DirEntry[]> {
   return invoke<DirEntry[]>('list_directory', { path })
 }
 
+export async function renamePath(source: string, newName: string): Promise<string> {
+  return invoke<string>('rename_path', { source, newName })
+}
+
+export async function movePath(source: string, targetDir: string): Promise<string> {
+  return invoke<string>('move_path', { source, targetDir })
+}
+
+export async function deletePath(path: string): Promise<void> {
+  await invoke<void>('delete_path', { path })
+}
+
+export async function createDirectory(parent: string, name: string): Promise<string> {
+  return invoke<string>('create_directory', { parent, name })
+}
+
 export async function getStartupFile(): Promise<string | null> {
   try {
     return await invoke<string | null>('get_startup_file')
