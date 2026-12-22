@@ -132,9 +132,15 @@ imageInput.addEventListener('change', () => {
 })
 
 let toastTimer: number | null = null
-function showToast(message: string, isError = false, ms?: number): void {
+function showToast(
+  message: string,
+  isError = false,
+  ms?: number,
+  success = false,
+): void {
   toastEl.textContent = message
   toastEl.classList.toggle('toast--error', isError)
+  toastEl.classList.toggle('toast--success', success)
   toastEl.hidden = false
   if (toastTimer !== null) {
     window.clearTimeout(toastTimer)
@@ -592,12 +598,12 @@ async function handleCommand(command: MenuCommand): Promise<void> {
         break
       case 'file.save':
         if (await controller.save()) {
-          showToast('已保存')
+          showToast('已保存', false, 1200, true)
         }
         break
       case 'file.save-as':
         if (await controller.saveAs()) {
-          showToast('已保存')
+          showToast('已保存', false, 1200, true)
         }
         break
       case 'file.quit':
