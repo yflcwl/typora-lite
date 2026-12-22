@@ -225,6 +225,7 @@ describe('table toolbar', () => {
     expect(table.rows.length).toBe(4)
     expect(inputSpy).toHaveBeenCalledTimes(1)
     const newRow = table.rows[2]
+    expect(newRow.cells[0].textContent).toBe('\u200b')
     expect(selectionInside(newRow.cells[0])).toBe(true)
     handle.dispose()
   })

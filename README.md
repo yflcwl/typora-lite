@@ -37,7 +37,7 @@
 | 一级~六级标题 / 正文 | `Ctrl+1`~`Ctrl+6` / `Ctrl+0` |
 | 引用 | `Ctrl+Shift+Q` |
 | 有序 / 无序 / 任务列表 | `Ctrl+Shift+[` / `Ctrl+Shift+]` / `Ctrl+Shift+X` |
-| 代码块 / 公式块 / 表格 | `Ctrl+Shift+K` / `Ctrl+Shift+M` / `Ctrl+T` |
+| 代码块 / 公式块 / 表格（弹出插入表格对话框） | `Ctrl+Shift+K` / `Ctrl+Shift+M` / `Ctrl+T` |
 | 加粗 / 斜体 / 删除线 | `Ctrl+B` / `Ctrl+I` / `Alt+Shift+5` |
 | 行内代码 / 超链接 | ``Ctrl+Shift+` `` / `Ctrl+K` |
 | 插入图片 | `Ctrl+Shift+I` |

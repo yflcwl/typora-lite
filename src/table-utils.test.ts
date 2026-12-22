@@ -39,6 +39,19 @@ describe('table utils', () => {
     expect(htmlTableToMarkdown('<p>no table</p>')).toBeNull()
   })
 
+  it('keeps_rows_fully_covered_by_rowspan_and_limits_abnormal_spans', () => {
+    const html = `<table>
+      <tr><th>H</th></tr>
+      <tr><td rowspan="2">A</td></tr>
+      <tr></tr>
+    </table>`
+    expect(htmlTableToMarkdown(html)).toBe('| H |\n| --- |\n| A |\n|  |')
+
+    const huge = htmlTableToMarkdown('<table><tr><td colspan="999999">x</td></tr></table>')
+    expect(huge).not.toBeNull()
+    expect(huge!.split('\n')[0].split('|').length - 2).toBe(200)
+  })
+
   it('converts_html_cell_line_breaks_to_br', () => {
     const html = `<table>
       <tr><th>H</th></tr>

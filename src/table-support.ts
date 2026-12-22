@@ -94,6 +94,8 @@ export function handleTablePaste(
   return true
 }
 
+const ZERO_WIDTH_SPACE = '\u200b'
+
 function createCell(
   doc: Document,
   tag: 'TD' | 'TH',
@@ -101,6 +103,12 @@ function createCell(
   const cell = doc.createElement(tag.toLowerCase())
   cell.textContent = ' '
   return cell as HTMLTableCellElement
+}
+
+function ensureInputTriggerInCell(cell: HTMLTableCellElement): void {
+  if ((cell.textContent ?? '').replace(/[\s\u200b]/g, '') === '') {
+    cell.textContent = ZERO_WIDTH_SPACE
+  }
 }
 
 function createRow(table: HTMLTableElement, cols: number): HTMLTableRowElement {
@@ -276,8 +284,12 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
     if (top < 0) {
       top = tableRect.bottom - containerRect.top + 4
     }
-    const left = tableRect.left - containerRect.left
-    toolbar.style.left = `${Math.max(0, left)}px`
+    const maxLeft = Math.max(0, containerRect.width - toolbarRect.width)
+    const left = Math.min(
+      maxLeft,
+      Math.max(0, tableRect.left - containerRect.left),
+    )
+    toolbar.style.left = `${left}px`
     toolbar.style.top = `${Math.max(0, top)}px`
   }
 
@@ -349,6 +361,7 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
       return
     }
     if (result.focusCell) {
+      ensureInputTriggerInCell(result.focusCell)
       placeCaretInCell(result.focusCell)
     }
     dispatchInput(reset)

@@ -118,6 +118,68 @@ describe('ir block editing', () => {
     expect(selectionAfterDelete.anchorOffset).toBe(0)
   })
 
+  it('removes an empty leading heading with backspace or delete', () => {
+    const emptyHeading =
+      '<h1 data-block="0" class="vditor-ir__node vditor-ir__node--expand" data-marker="#">' +
+      '<span class="vditor-ir__marker vditor-ir__marker--heading" data-type="heading-marker"># </span></h1>'
+    const headingWithText =
+      '<h1 data-block="0" class="vditor-ir__node" data-marker="#">' +
+      '<span class="vditor-ir__marker vditor-ir__marker--heading" data-type="heading-marker"># </span>' +
+      '标题</h1>'
+
+    let env = mountIr(`${emptyHeading}${headingWithText}`)
+    setCaret(env.reset.querySelector('h1') as HTMLElement, 0)
+    let event = pressKey(env.reset, 'Backspace')
+    expect(event.defaultPrevented).toBe(true)
+    expect(env.reset.querySelectorAll('h1').length).toBe(1)
+    expect(env.reset.querySelector('h1')?.textContent).toContain('标题')
+    expect(env.onInput).toHaveBeenCalledTimes(1)
+    let selection = window.getSelection() as Selection
+    expect(selection.anchorNode?.parentElement?.closest('h1')).toBe(env.reset.querySelector('h1'))
+
+    document.body.innerHTML = ''
+    env = mountIr(`${emptyHeading}${headingWithText}`)
+    setCaret(env.reset.querySelector('h1') as HTMLElement, 0)
+    event = pressKey(env.reset, 'Delete')
+    expect(event.defaultPrevented).toBe(true)
+    expect(env.reset.querySelectorAll('h1').length).toBe(1)
+    expect(env.reset.querySelector('h1')?.textContent).toContain('标题')
+    selection = window.getSelection() as Selection
+    expect(selection.anchorNode?.parentElement?.closest('h1')).toBe(env.reset.querySelector('h1'))
+  })
+
+  it('removes an empty heading between blocks and converts a sole empty heading', () => {
+    const emptyHeading =
+      '<h1 data-block="0" class="vditor-ir__node" data-marker="#">' +
+      '<span class="vditor-ir__marker vditor-ir__marker--heading" data-type="heading-marker"># </span></h1>'
+    let env = mountIr(`<p data-block="0">前</p>${emptyHeading}<p data-block="0">后</p>`)
+    setCaret(env.reset.querySelector('h1') as HTMLElement, 0)
+    pressKey(env.reset, 'Backspace')
+    expect(env.reset.querySelector('h1')).toBeNull()
+    expect(env.reset.querySelectorAll('p').length).toBe(2)
+    let selection = window.getSelection() as Selection
+    expect(selection.anchorNode?.textContent).toBe('前')
+    expect(selection.anchorOffset).toBe(1)
+
+    document.body.innerHTML = ''
+    env = mountIr(`<p data-block="0">前</p>${emptyHeading}<p data-block="0">后</p>`)
+    setCaret(env.reset.querySelector('h1') as HTMLElement, 0)
+    pressKey(env.reset, 'Delete')
+    expect(env.reset.querySelector('h1')).toBeNull()
+    selection = window.getSelection() as Selection
+    expect(selection.anchorNode?.textContent).toBe('后')
+    expect(selection.anchorOffset).toBe(0)
+
+    document.body.innerHTML = ''
+    env = mountIr(emptyHeading)
+    setCaret(env.reset.querySelector('h1') as HTMLElement, 0)
+    pressKey(env.reset, 'Backspace')
+    expect(env.reset.querySelector('h1')).toBeNull()
+    expect(env.reset.querySelectorAll('p').length).toBe(1)
+    selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(env.reset.querySelector('p'))
+  })
+
   it('exits an empty list item into a paragraph after the list on enter', () => {
     const { reset, onInput } = mountIr(
       '<p data-block="0">前</p><ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲</li><li data-marker="-"></li></ul>',

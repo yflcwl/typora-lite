@@ -182,6 +182,39 @@ export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): 
     return true
   }
 
+  if (
+    (event.key === 'Backspace' || event.key === 'Delete') &&
+    isHeading(block) &&
+    headingText(block) === '' &&
+    !block.querySelector('img')
+  ) {
+    const previous = block.previousElementSibling
+    const next = block.nextElementSibling
+    const preferPrevious = event.key === 'Backspace'
+    let target: HTMLElement | null = null
+    let atEnd = false
+    if (preferPrevious && previous instanceof HTMLElement) {
+      target = previous
+      atEnd = true
+    } else if (next instanceof HTMLElement) {
+      target = next
+    } else if (previous instanceof HTMLElement) {
+      target = previous
+      atEnd = true
+    }
+    if (!target) {
+      const paragraph = reset.ownerDocument.createElement('p')
+      paragraph.setAttribute('data-block', '0')
+      paragraph.appendChild(reset.ownerDocument.createElement('br'))
+      block.replaceWith(paragraph)
+      placeCaret(reset, paragraph, false)
+      return finish(reset, event)
+    }
+    block.remove()
+    placeCaret(reset, target, atEnd)
+    return finish(reset, event)
+  }
+
   if (event.key === 'Backspace' && isHeading(block) && isCaretAtBlockStart(block, range)) {
     const previous = block.previousElementSibling
     if (previous instanceof HTMLElement && isEmptyParagraph(previous)) {
