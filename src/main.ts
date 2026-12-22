@@ -1,5 +1,6 @@
 import './styles.css'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { setupBackToTop, type BackToTopHandle } from './back-to-top'
 import { confirmAction, isConfirmDialogOpen } from './confirm-action'
 import { askUnsaved } from './confirm'
 import { createEditor, type EditorHandle, type EditorTheme } from './editor'
@@ -95,6 +96,7 @@ const menubar = byId<HTMLElement>('menubar')
 const treeEl = byId<HTMLElement>('tree')
 const outlineEl = byId<HTMLElement>('outline')
 const editorContainer = byId<HTMLElement>('editor')
+const backToTopButton = byId<HTMLButtonElement>('back-to-top')
 const folderNameEl = byId<HTMLElement>('folder-name')
 const statusCount = byId<HTMLElement>('status-count')
 const statusMode = byId<HTMLElement>('status-mode')
@@ -116,6 +118,7 @@ let sidebarWidth = loadSidebarWidth()
 sidebar.style.width = `${sidebarWidth}px`
 
 let imageSupport: ImageSupport | undefined
+let backToTop: BackToTopHandle | null = null
 let pickerSelection: EditorSelectionSnapshot | undefined
 const imageInput = document.createElement('input')
 imageInput.type = 'file'
@@ -296,6 +299,7 @@ function toggleSourceMode(): void {
   refreshStats(lastMarkdown)
   refreshOutline(lastMarkdown)
   syncMenuChecks()
+  backToTop?.update()
 }
 
 function markFocusBlock(): void {
@@ -439,6 +443,14 @@ const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
 })
 
 await editor.ready
+backToTop = setupBackToTop({
+  button: backToTopButton,
+  container: editorContainer,
+  getScroller: () =>
+    editor.isSourceMode()
+      ? editorContainer.querySelector<HTMLElement>('.vditor-sv')
+      : editorContainer.querySelector<HTMLElement>('.vditor-ir .vditor-reset'),
+})
 setupCodeBlockEnhancements(editorContainer)
 setupIrBlockEditing(editorContainer)
 setupIrListShortcut(editorContainer)
@@ -517,6 +529,7 @@ const controller = new DocumentController({
     lastMarkdown = content
     refreshStats(content)
     refreshOutline(content)
+    backToTop?.update()
   },
   onError: (message) => showToast(message, true),
 })

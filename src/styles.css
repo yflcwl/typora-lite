@@ -491,6 +491,49 @@ html[data-theme='dark'] .tree-context-item[data-action='delete'] {
   inset: 0;
 }
 
+.back-to-top {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--editor-bg);
+  color: var(--muted);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.back-to-top:hover {
+  background: var(--hover);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.back-to-top:active {
+  transform: translateY(0) scale(0.95);
+}
+
+.back-to-top:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html[data-theme='dark'] .back-to-top {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
 /* Status bar */
 #statusbar {
   flex: none;
@@ -566,6 +609,11 @@ html[data-theme='dark'] .tree-context-item[data-action='delete'] {
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   font-size: 16px;
   line-height: 1.7;
+}
+
+#editor .vditor-reset li[data-list-marker-hidden='true'] {
+  list-style: none;
+  min-height: 1.7em;
 }
 
 #editor .vditor-reset h1,

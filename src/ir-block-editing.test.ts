@@ -214,9 +214,28 @@ describe('ir block editing', () => {
     expect((window.getSelection() as Selection).anchorNode).toBe(children[1])
   })
 
-  it('exits a sole nested empty list item into a paragraph after the list on backspace', () => {
+  it('hides the marker on a sole nested empty list item and keeps it indented on backspace', () => {
     const { reset, onInput } = mountIr(
       '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">硬件层<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-"></li></ul></li></ul>',
+    )
+    const nestedItem = reset.querySelector('ul ul li') as HTMLElement
+    setCaret(nestedItem, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelector('ul ul')).not.toBeNull()
+    expect(nestedItem.getAttribute('data-list-marker-hidden')).toBe('true')
+    expect(reset.querySelector('p')).toBeNull()
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(nestedItem)
+    expect(selection.anchorOffset).toBe(0)
+    expect(onInput).not.toHaveBeenCalled()
+  })
+
+  it('removes a hidden nested empty list item on a second backspace', () => {
+    const { reset, onInput } = mountIr(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">硬件层<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-" data-list-marker-hidden="true"></li></ul></li></ul>',
     )
     setCaret(reset.querySelector('ul ul li') as HTMLElement, 0)
 
@@ -224,29 +243,31 @@ describe('ir block editing', () => {
 
     expect(event.defaultPrevented).toBe(true)
     expect(reset.querySelector('ul ul')).toBeNull()
-    expect(reset.querySelector('li p')).toBeNull()
-    const children = Array.from(reset.children)
-    expect(children.map((child) => child.tagName)).toEqual(['UL', 'P'])
-    expect(children[1].getAttribute('data-block')).toBe('0')
+    const outerItem = reset.querySelector('ul > li') as HTMLElement
+    expect(reset.querySelectorAll('li').length).toBe(1)
     const selection = window.getSelection() as Selection
-    expect(selection.anchorNode).toBe(children[1])
-    expect(selection.anchorOffset).toBe(0)
+    expect(selection.anchorNode).toBe(outerItem)
+    expect(selection.anchorOffset).toBe(outerItem.childNodes.length)
     expect(onInput).toHaveBeenCalledTimes(1)
     expect((onInput.mock.calls[0][0] as InputEvent).inputType).toBe('deleteContentBackward')
   })
 
-  it('removes a nested empty list item with siblings and keeps a valid list', () => {
+  it('hides a nested empty list item with siblings, then removes it on second backspace', () => {
     const { reset, onInput } = mountIr(
       '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">子项</li><li data-marker="-"></li></ul></li></ul>',
     )
     setCaret(reset.querySelector('ul ul li:last-child') as HTMLElement, 0)
 
-    const event = pressKey(reset, 'Backspace')
+    const first = pressKey(reset, 'Backspace')
+    expect(first.defaultPrevented).toBe(true)
+    expect(reset.querySelectorAll('li').length).toBe(3)
+    expect(reset.querySelector('ul ul li:last-child')?.getAttribute('data-list-marker-hidden')).toBe('true')
+    expect(onInput).not.toHaveBeenCalled()
 
-    expect(event.defaultPrevented).toBe(true)
+    const second = pressKey(reset, 'Backspace')
+    expect(second.defaultPrevented).toBe(true)
     expect(reset.querySelectorAll('li').length).toBe(2)
     expect(reset.querySelector('ul ul')).not.toBeNull()
-    expect(reset.querySelector('li p')).toBeNull()
     const previous = reset.querySelector('ul ul li') as HTMLElement
     const selection = window.getSelection() as Selection
     expect(selection.anchorNode).toBe(previous)

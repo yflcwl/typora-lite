@@ -173,26 +173,31 @@ export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): 
     if (item && item.parentElement !== block && isEmptyListItem(item)) {
       const parentList = item.parentElement as HTMLElement
       if (event.key === 'Backspace') {
+        if (item.getAttribute('data-list-marker-hidden') !== 'true') {
+          item.setAttribute('data-list-marker-hidden', 'true')
+          placeCaret(reset, item, false)
+          event.preventDefault()
+          event.stopPropagation()
+          return true
+        }
         const previous = item.previousElementSibling
         const next = item.nextElementSibling
-        if (previous instanceof HTMLElement) {
-          item.remove()
-          placeCaret(reset, previous, true)
-          return finish(reset, event)
-        }
-        if (next instanceof HTMLElement) {
-          item.remove()
-          placeCaret(reset, next, false)
-          return finish(reset, event)
-        }
+        const parentItem = parentList.parentElement
         item.remove()
         if (parentList.querySelector('li') === null) {
           parentList.remove()
         }
-        const paragraph = reset.ownerDocument.createElement('p')
-        paragraph.setAttribute('data-block', '0')
-        block.after(paragraph)
-        placeCaret(reset, paragraph, false)
+        if (previous instanceof HTMLElement) {
+          placeCaret(reset, previous, true)
+        } else if (next instanceof HTMLElement) {
+          placeCaret(reset, next, false)
+        } else if (
+          parentItem instanceof HTMLElement &&
+          parentItem.tagName === 'LI' &&
+          reset.contains(parentItem)
+        ) {
+          placeCaret(reset, parentItem, true)
+        }
         return finish(reset, event)
       }
       if (event.key === 'Enter' && item.nextElementSibling === null) {

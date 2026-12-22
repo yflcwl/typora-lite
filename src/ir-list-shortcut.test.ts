@@ -69,6 +69,47 @@ describe('ir list shortcut', () => {
     }
   })
 
+  it('converts_ordered_marker_in_a_sole_nested_bullet_item_to_nested_ordered_list', () => {
+    const { reset } = mount(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">硬件层<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-" data-list-marker-hidden="true">1. </li></ul></li></ul>',
+    )
+    const nestedItem = reset.querySelector('ul ul li') as HTMLElement
+    setCaret(nestedItem.firstChild as Text, 3)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    expect(reset.querySelector('ul ul')).toBeNull()
+    const nestedOrdered = reset.querySelector('ul ol') as HTMLElement
+    expect(nestedOrdered).not.toBeNull()
+    expect(nestedOrdered.getAttribute('data-marker')).toBe('1.')
+    expect(nestedOrdered.getAttribute('data-block')).toBe('0')
+    const items = reset.querySelectorAll('li')
+    expect(items.length).toBe(2)
+    expect(items[1].textContent).toBe('')
+    expect(items[1].getAttribute('data-marker')).toBe('1.')
+    expect(items[1].hasAttribute('data-list-marker-hidden')).toBe(false)
+    expect(currentRange().startContainer).toBe(items[1])
+    expect(currentRange().startOffset).toBe(0)
+  })
+
+  it('splits_sibling_list_items_when_converting_marker_in_a_list_item', () => {
+    const { reset } = mount(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲</li><li data-marker="-">1. </li><li data-marker="-">乙</li></ul>',
+    )
+    const items = reset.querySelectorAll('li')
+    setCaret(items[1].firstChild as Text, 3)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    const children = Array.from(reset.children)
+    expect(children.map((child) => child.tagName)).toEqual(['UL', 'OL', 'UL'])
+    expect(children[0].textContent).toBe('甲')
+    expect(children[1].textContent).toBe('')
+    expect(children[2].textContent).toBe('乙')
+    expect(children[1].getAttribute('data-marker')).toBe('1.')
+    expect(currentRange().startContainer).toBe(children[1].querySelector('li'))
+  })
+
   it('ignores_non_matching_or_non_trailing_paragraphs', () => {
     const cases: Array<[string, number]> = [
       ['-', 1],

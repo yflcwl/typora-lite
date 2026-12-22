@@ -19,12 +19,102 @@ function isCaretAtBlockEnd(block: HTMLElement, range: Range): boolean {
   return (after.toString() ?? '').replace(ZERO_WIDTH_PATTERN, '') === ''
 }
 
+function closestListItem(reset: HTMLElement, node: Node): HTMLElement | null {
+  let current: Element | null = node instanceof Element ? node : node.parentElement
+  while (current && current !== reset) {
+    if (current.tagName === 'LI') {
+      return current as HTMLElement
+    }
+    current = current.parentElement
+  }
+  return null
+}
+
+function placeCaretAtItemStart(reset: HTMLElement, item: HTMLElement): void {
+  const nextRange = reset.ownerDocument.createRange()
+  nextRange.setStart(item, 0)
+  nextRange.collapse(true)
+  const selection = reset.ownerDocument.getSelection()
+  if (selection) {
+    selection.removeAllRanges()
+    selection.addRange(nextRange)
+  }
+}
+
+function convertListItemMarker(
+  reset: HTMLElement,
+  block: HTMLElement,
+  range: Range,
+): boolean {
+  const item = closestListItem(reset, range.startContainer)
+  if (!item || !block.contains(item) || !item.contains(range.startContainer)) {
+    return false
+  }
+  if (item.querySelector('ul, ol, img, input')) {
+    return false
+  }
+  if (!isCaretAtBlockEnd(item, range)) {
+    return false
+  }
+  const text = (item.textContent ?? '').replace(ZERO_WIDTH_PATTERN, '')
+  const match = LIST_MARKER_PATTERN.exec(text)
+  if (!match) {
+    return false
+  }
+  const parentList = item.parentElement
+  if (
+    !(parentList instanceof HTMLElement) ||
+    (parentList.tagName !== 'UL' && parentList.tagName !== 'OL')
+  ) {
+    return false
+  }
+  const marker = match[1]
+  const desiredTag = /\d/.test(marker) ? 'OL' : 'UL'
+  if (parentList.tagName === desiredTag) {
+    return false
+  }
+
+  const doc = reset.ownerDocument
+  const replacement = doc.createElement(desiredTag.toLowerCase())
+  replacement.setAttribute('data-tight', parentList.getAttribute('data-tight') ?? 'true')
+  replacement.setAttribute('data-marker', marker)
+  replacement.setAttribute('data-block', parentList.getAttribute('data-block') ?? '0')
+
+  const trailingList = parentList.cloneNode(false) as HTMLElement
+  let next = item.nextElementSibling
+  while (next) {
+    const following = next.nextElementSibling
+    trailingList.appendChild(next)
+    next = following
+  }
+
+  item.textContent = ''
+  item.removeAttribute('data-list-marker-hidden')
+  item.setAttribute('data-marker', marker)
+  replacement.appendChild(item)
+  parentList.after(replacement)
+  if (trailingList.childElementCount > 0) {
+    replacement.after(trailingList)
+  }
+  if (parentList.querySelector('li') === null) {
+    parentList.remove()
+  }
+  placeCaretAtItemStart(reset, item)
+  return true
+}
+
 export function convertListMarkerInput(reset: HTMLElement, range: Range): boolean {
   if (!range.collapsed) {
     return false
   }
   const block = topLevelBlock(reset, range.startContainer)
-  if (!block || block.tagName !== 'P') {
+  if (!block) {
+    return false
+  }
+  if (block.tagName === 'UL' || block.tagName === 'OL') {
+    return convertListItemMarker(reset, block, range)
+  }
+  if (block.tagName !== 'P') {
     return false
   }
   if (!block.contains(range.startContainer)) {
@@ -48,15 +138,7 @@ export function convertListMarkerInput(reset: HTMLElement, range: Range): boolea
   item.setAttribute('data-marker', marker)
   list.appendChild(item)
   block.replaceWith(list)
-
-  const nextRange = reset.ownerDocument.createRange()
-  nextRange.setStart(item, 0)
-  nextRange.collapse(true)
-  const selection = reset.ownerDocument.getSelection()
-  if (selection) {
-    selection.removeAllRanges()
-    selection.addRange(nextRange)
-  }
+  placeCaretAtItemStart(reset, item)
   return true
 }
 
