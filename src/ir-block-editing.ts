@@ -168,6 +168,49 @@ export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): 
     }
   }
 
+  if (isListElement(block)) {
+    const item = closestListItem(reset, range.startContainer)
+    if (item && item.parentElement !== block && isEmptyListItem(item)) {
+      const parentList = item.parentElement as HTMLElement
+      if (event.key === 'Backspace') {
+        const previous = item.previousElementSibling
+        const next = item.nextElementSibling
+        if (previous instanceof HTMLElement) {
+          item.remove()
+          placeCaret(reset, previous, true)
+          return finish(reset, event)
+        }
+        if (next instanceof HTMLElement) {
+          item.remove()
+          placeCaret(reset, next, false)
+          return finish(reset, event)
+        }
+        item.remove()
+        if (parentList.querySelector('li') === null) {
+          parentList.remove()
+        }
+        const paragraph = reset.ownerDocument.createElement('p')
+        paragraph.setAttribute('data-block', '0')
+        block.after(paragraph)
+        placeCaret(reset, paragraph, false)
+        return finish(reset, event)
+      }
+      if (event.key === 'Enter' && item.nextElementSibling === null) {
+        item.remove()
+        if (parentList.querySelector('li') === null) {
+          parentList.remove()
+        }
+        const paragraph = reset.ownerDocument.createElement('p')
+        paragraph.setAttribute('data-block', '0')
+        block.after(paragraph)
+        placeCaret(reset, paragraph, false)
+        event.preventDefault()
+        event.stopPropagation()
+        return true
+      }
+    }
+  }
+
   if (event.key === 'Enter' && isHeading(block) && isCaretAtBlockStart(block, range)) {
     if (headingText(block) === '') {
       return false

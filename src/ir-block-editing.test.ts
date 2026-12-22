@@ -214,6 +214,64 @@ describe('ir block editing', () => {
     expect((window.getSelection() as Selection).anchorNode).toBe(children[1])
   })
 
+  it('exits a sole nested empty list item into a paragraph after the list on backspace', () => {
+    const { reset, onInput } = mountIr(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">硬件层<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-"></li></ul></li></ul>',
+    )
+    setCaret(reset.querySelector('ul ul li') as HTMLElement, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelector('ul ul')).toBeNull()
+    expect(reset.querySelector('li p')).toBeNull()
+    const children = Array.from(reset.children)
+    expect(children.map((child) => child.tagName)).toEqual(['UL', 'P'])
+    expect(children[1].getAttribute('data-block')).toBe('0')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(children[1])
+    expect(selection.anchorOffset).toBe(0)
+    expect(onInput).toHaveBeenCalledTimes(1)
+    expect((onInput.mock.calls[0][0] as InputEvent).inputType).toBe('deleteContentBackward')
+  })
+
+  it('removes a nested empty list item with siblings and keeps a valid list', () => {
+    const { reset, onInput } = mountIr(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">子项</li><li data-marker="-"></li></ul></li></ul>',
+    )
+    setCaret(reset.querySelector('ul ul li:last-child') as HTMLElement, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelectorAll('li').length).toBe(2)
+    expect(reset.querySelector('ul ul')).not.toBeNull()
+    expect(reset.querySelector('li p')).toBeNull()
+    const previous = reset.querySelector('ul ul li') as HTMLElement
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(previous)
+    expect(selection.anchorOffset).toBe(previous.childNodes.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('exits a last nested empty list item into a paragraph on enter', () => {
+    const { reset, onInput } = mountIr(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">子项</li><li data-marker="-"></li></ul></li></ul>',
+    )
+    setCaret(reset.querySelector('ul ul li:last-child') as HTMLElement, 0)
+
+    const event = pressKey(reset, 'Enter')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelectorAll('li').length).toBe(2)
+    expect(reset.querySelector('li p')).toBeNull()
+    const children = Array.from(reset.children)
+    expect(children.map((child) => child.tagName)).toEqual(['UL', 'P'])
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(children[1])
+    expect(onInput).not.toHaveBeenCalled()
+  })
+
   it('removes an empty paragraph after a non-empty list and keeps caret in last item', () => {
     const { reset, onInput } = mountIr(
       '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲</li></ul><p data-block="0"></p>',
