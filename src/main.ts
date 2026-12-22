@@ -1,5 +1,6 @@
 import './styles.css'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { confirmAction, isConfirmDialogOpen } from './confirm-action'
 import { askUnsaved } from './confirm'
 import { createEditor, type EditorHandle, type EditorTheme } from './editor'
 import {
@@ -11,6 +12,7 @@ import { fileNameFromPath, windowTitle } from './file-state'
 import { DocumentController, type DocumentState } from './files'
 import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
+import { isPathInside, isSamePath, replacePathPrefix } from './path-utils'
 import { setupCodeBlockEnhancements } from './code-blocks'
 import { setupIrBlockEditing } from './ir-block-editing'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
@@ -20,10 +22,14 @@ import { bindShortcutHandler } from './shortcuts'
 import { countStats, formatStats } from './stats'
 import {
   chooseFolder,
+  createDirectory,
+  deletePath,
   getStartupFile,
   imageGateway,
   listDirectory,
+  movePath,
   readClipboardText,
+  renamePath,
   tauriGateway,
   writeClipboardText,
 } from './tauri'
@@ -97,6 +103,7 @@ const panelOutline = byId<HTMLElement>('panel-outline')
 const tabFiles = byId<HTMLButtonElement>('tab-files')
 const tabOutline = byId<HTMLButtonElement>('tab-outline')
 const refreshButton = byId<HTMLButtonElement>('btn-refresh')
+const newDirButton = byId<HTMLButtonElement>('btn-new-dir')
 const statusFiles = byId<HTMLButtonElement>('status-files')
 const statusOutline = byId<HTMLButtonElement>('status-outline')
 const sidebarToggle = byId<HTMLButtonElement>('btn-sidebar-toggle')
@@ -434,12 +441,49 @@ const tableSupport = setupTableSupport({
   insertMarkdownAt: (markdown, selection) => editor.insertMarkdownAt(markdown, selection),
 })
 
+function syncActivePath(oldPath: string, newPath: string): void {
+  const current = controller.currentPath
+  if (current === null) {
+    return
+  }
+  const next = replacePathPrefix(current, oldPath, newPath)
+  if (next !== null) {
+    controller.updatePath(next)
+  }
+}
+
 const tree = new FileTree(treeEl, {
   listDirectory,
   onSelectFile: (path) => {
     void controller.openPath(path)
   },
   onError: (message) => showToast(message, true),
+  onRename: async (path, newName) => {
+    const newPath = await renamePath(path, newName)
+    syncActivePath(path, newPath)
+    return newPath
+  },
+  confirmDelete: (entry) =>
+    confirmAction({
+      title: '删除确认',
+      message: entry.isDir
+        ? `确定删除目录“${entry.name}”及其中所有内容？此操作不可恢复。`
+        : `确定删除文件“${entry.name}”？此操作不可恢复。`,
+      confirmLabel: '删除',
+    }),
+  onDelete: async (path) => {
+    await deletePath(path)
+    const current = controller.currentPath
+    if (current !== null && (isSamePath(current, path) || isPathInside(current, path))) {
+      controller.detachPath()
+    }
+  },
+  onMove: async (sourcePath, targetDir) => {
+    const newPath = await movePath(sourcePath, targetDir)
+    syncActivePath(sourcePath, newPath)
+    return newPath
+  },
+  onCreateDirectory: (parentPath, name) => createDirectory(parentPath, name),
 })
 
 function onStateChange(state: DocumentState): void {
@@ -504,6 +548,7 @@ async function openFolder(): Promise<void> {
     currentFolder = folder
     folderNameEl.textContent = fileNameFromPath(folder)
     await tree.setRoot(folder)
+    newDirButton.disabled = false
     showSidebarTab('files')
   } catch (error) {
     showToast(`打开文件夹失败：${errorDetail(error)}`, true)
@@ -710,9 +755,20 @@ refreshButton.addEventListener('click', () => {
     void tree.refresh()
   }
 })
+newDirButton.addEventListener('click', () => {
+  if (currentFolder !== null) {
+    void tree.startNewDirectory()
+  }
+})
+
+function isTreeInputFocused(): boolean {
+  const active = document.activeElement
+  return active instanceof HTMLElement && active.classList.contains('tree-input')
+}
 
 bindShortcutHandler(window, {
-  isModalOpen: () => !unsavedModal.hidden || isTableDialogOpen(),
+  isModalOpen: () =>
+    !unsavedModal.hidden || isTableDialogOpen() || isConfirmDialogOpen() || isTreeInputFocused(),
   onCommand: (command) => {
     void handleCommand(command)
   },

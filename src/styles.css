@@ -291,6 +291,7 @@ body.resizing-sidebar {
   white-space: nowrap;
 }
 
+#btn-new-dir,
 #btn-refresh {
   flex: none;
   width: 22px;
@@ -303,9 +304,15 @@ body.resizing-sidebar {
   font-size: 14px;
 }
 
+#btn-new-dir:hover:not(:disabled),
 #btn-refresh:hover {
   background: var(--hover);
   color: var(--text);
+}
+
+#btn-new-dir:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 #tree,
@@ -360,6 +367,68 @@ body.resizing-sidebar {
 
 .tree-children {
   padding-left: 14px;
+}
+
+.tree-input {
+  display: block;
+  width: 100%;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  background: var(--editor-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.tree-item.drop-target {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
+#tree.drop-target-root {
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.tree-context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--editor-bg);
+  box-shadow: var(--shadow);
+}
+
+.tree-context-item {
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: default;
+}
+
+.tree-context-item:hover {
+  background: var(--hover);
+}
+
+.tree-context-item[data-action='delete'] {
+  color: #c0392b;
+}
+
+html[data-theme='dark'] .tree-context-item[data-action='delete'] {
+  color: #ff7b72;
 }
 
 .tree-empty,
@@ -911,6 +980,17 @@ html[data-theme='dark'] .modal p.modal-error {
 html[data-theme='dark'] #unsaved-save,
 html[data-theme='dark'] #table-confirm {
   color: #0b1220;
+}
+
+#confirm-ok {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #ffffff;
+}
+
+#confirm-ok:hover {
+  filter: brightness(1.06);
+  background: #c0392b;
 }
 
 /* Toast */

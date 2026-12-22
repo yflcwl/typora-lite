@@ -22,6 +22,7 @@
         <section id="panel-files">
           <div class="sidebar-head">
             <span id="folder-name"></span>
+            <button id="btn-new-dir" type="button" title="新建目录" disabled>＋</button>
             <button id="btn-refresh" type="button" title="刷新">↻</button>
           </div>
           <div id="tree"></div>
@@ -67,6 +68,16 @@
         <div class="modal-actions">
           <button id="table-cancel" type="button">取消</button>
           <button id="table-confirm" type="button">确定</button>
+        </div>
+      </div>
+    </div>
+    <div id="confirm-modal" class="modal-backdrop" hidden>
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-message"></p>
+        <div class="modal-actions">
+          <button id="confirm-cancel" type="button">取消</button>
+          <button id="confirm-ok" type="button">删除</button>
         </div>
       </div>
     </div>
