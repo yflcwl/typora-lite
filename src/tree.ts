@@ -25,8 +25,8 @@ export interface FileTreeOptions {
 }
 
 type EditingState =
-  | { kind: 'rename'; path: string; draft: string }
-  | { kind: 'create'; parentPath: string; draft: string }
+  | { kind: 'rename'; path: string; draft: string; submitting?: boolean }
+  | { kind: 'create'; parentPath: string; draft: string; submitting?: boolean }
 
 interface DraggingState {
   path: string
@@ -55,6 +55,7 @@ export class FileTree {
   private timer: number | null = null
   private polling = false
   private disposed = false
+  private generation = 0
 
   constructor(
     private readonly rootEl: HTMLElement,
@@ -66,7 +67,12 @@ export class FileTree {
     this.rootEl.addEventListener('drop', this.onRootDrop)
   }
 
-  async setRoot(rootPath: string | null): Promise<void> {
+  async setRoot(rootPath: string | null): Promise<boolean> {
+    if (this.disposed) {
+      return false
+    }
+    this.generation += 1
+    const generation = this.generation
     this.stopPolling()
     this.closeMenu()
     this.editing = null
@@ -76,42 +82,72 @@ export class FileTree {
     this.rootPath = rootPath
     this.rootEl.replaceChildren()
     if (rootPath === null) {
-      return
+      return true
     }
     let entries: DirEntry[]
     try {
       entries = await this.options.listDirectory(rootPath)
     } catch (error) {
-      this.options.onError(errorDetail(error))
-      return
+      if (generation === this.generation && !this.disposed) {
+        this.rootPath = null
+        this.options.onError(errorDetail(error))
+      }
+      return false
+    }
+    if (generation !== this.generation || this.disposed) {
+      return false
     }
     this.cache.set(pathKey(rootPath), entries)
     this.render()
     this.startPolling()
+    return true
   }
 
   async refresh(): Promise<void> {
-    if (this.rootPath === null) {
+    if (
+      this.rootPath === null ||
+      this.disposed ||
+      this.editing !== null ||
+      this.dragging !== null
+    ) {
       return
     }
+    const generation = this.generation
     const rootPath = this.rootPath
     let rootEntries: DirEntry[]
     try {
       rootEntries = await this.options.listDirectory(rootPath)
     } catch (error) {
-      this.options.onError(errorDetail(error))
+      if (generation === this.generation && !this.disposed) {
+        this.options.onError(errorDetail(error))
+      }
+      return
+    }
+    if (generation !== this.generation || this.disposed) {
       return
     }
     const nextCache = new Map<string, DirEntry[]>()
     nextCache.set(pathKey(rootPath), rootEntries)
-    const expanded = Array.from(this.expanded.values())
-    for (const dirPath of expanded) {
+    const expanded = Array.from(this.expanded.entries())
+    const failedKeys: string[] = []
+    for (const [key, dirPath] of expanded) {
       try {
         const entries = await this.options.listDirectory(dirPath)
-        nextCache.set(pathKey(dirPath), entries)
+        nextCache.set(key, entries)
       } catch {
-        this.expanded.delete(pathKey(dirPath))
+        failedKeys.push(key)
       }
+    }
+    if (
+      generation !== this.generation ||
+      this.disposed ||
+      this.editing !== null ||
+      this.dragging !== null
+    ) {
+      return
+    }
+    for (const key of failedKeys) {
+      this.expanded.delete(key)
     }
     this.cache.clear()
     for (const [key, entries] of nextCache) {
@@ -126,30 +162,53 @@ export class FileTree {
   }
 
   async startNewDirectory(parentPath?: string): Promise<void> {
-    if (this.rootPath === null) {
+    if (this.rootPath === null || this.disposed) {
       return
     }
     this.closeMenu()
+    const generation = this.generation
     const target = parentPath ?? this.rootPath
     const key = pathKey(target)
     if (!this.cache.has(key)) {
       this.expand(target)
       try {
-        this.cache.set(key, await this.options.listDirectory(target))
+        const entries = await this.options.listDirectory(target)
+        if (generation !== this.generation || this.disposed) {
+          return
+        }
+        this.cache.set(key, entries)
       } catch (error) {
+        if (generation !== this.generation || this.disposed) {
+          return
+        }
         this.options.onError(errorDetail(error))
         return
       }
+    }
+    if (generation !== this.generation || this.disposed) {
+      return
     }
     this.expand(target)
     this.editing = { kind: 'create', parentPath: target, draft: '' }
     this.render()
   }
 
+  isMenuOpen(): boolean {
+    return this.menuEl !== null
+  }
+
   dispose(): void {
     this.disposed = true
+    this.generation += 1
     this.stopPolling()
     this.closeMenu()
+    this.editing = null
+    this.dragging = null
+    this.rootPath = null
+    this.cache.clear()
+    this.expanded.clear()
+    this.rootEl.replaceChildren()
+    this.rootEl.classList.remove('drop-target-root')
     this.rootEl.removeEventListener('contextmenu', this.onRootContextMenu)
     this.rootEl.removeEventListener('dragover', this.onRootDragOver)
     this.rootEl.removeEventListener('dragleave', this.onRootDragLeave)
@@ -166,6 +225,9 @@ export class FileTree {
   }
 
   private render(): void {
+    if (this.disposed) {
+      return
+    }
     if (this.rootPath === null) {
       this.rootEl.replaceChildren()
       return
@@ -230,6 +292,9 @@ export class FileTree {
 
     if (!entry.isDir) {
       button.addEventListener('click', () => {
+        if (this.editing?.kind === 'rename' && isSamePath(this.editing.path, entry.path)) {
+          return
+        }
         this.options.onSelectFile(entry.path)
       })
       wrapper.appendChild(button)
@@ -264,10 +329,12 @@ export class FileTree {
 
     wrapper.addEventListener('dragover', (event) => {
       if (!this.canDropInto(entry.path)) {
+        event.stopPropagation()
         return
       }
       event.preventDefault()
       event.stopPropagation()
+      this.rootEl.classList.remove('drop-target-root')
       if (event.dataTransfer) {
         event.dataTransfer.dropEffect = 'move'
       }
@@ -280,6 +347,7 @@ export class FileTree {
     })
     wrapper.addEventListener('drop', (event) => {
       if (!this.canDropInto(entry.path)) {
+        event.stopPropagation()
         return
       }
       event.preventDefault()
@@ -307,25 +375,23 @@ export class FileTree {
     input.className = 'tree-input'
     input.value = editing.draft
     input.setAttribute('aria-label', entry ? '重命名' : '新建目录')
-    let finished = false
 
     input.addEventListener('input', () => {
-      if (this.editing) {
-        this.editing.draft = input.value
+      if (this.editing === editing) {
+        editing.draft = input.value
       }
     })
 
     const cancel = (): void => {
-      if (finished) {
+      if (editing.submitting || this.editing !== editing) {
         return
       }
-      finished = true
       this.editing = null
       this.render()
     }
 
     const submit = async (fromBlur: boolean): Promise<void> => {
-      if (finished) {
+      if (editing.submitting || this.editing !== editing) {
         return
       }
       const value = input.value.trim()
@@ -346,17 +412,21 @@ export class FileTree {
           cancel()
           return
         }
-        finished = true
+        editing.submitting = true
         try {
           const newPath = await this.options.onRename(entry.path, value)
-          this.editing = null
+          if (this.editing === editing) {
+            this.editing = null
+          }
           this.applyMovedPath(entry.path, newPath)
           await this.reloadAfterMutation()
         } catch (error) {
-          finished = false
+          editing.submitting = false
           this.options.onError(errorDetail(error))
-          input.focus()
-          input.select()
+          if (input.isConnected) {
+            input.focus()
+            input.select()
+          }
         }
         return
       }
@@ -378,20 +448,27 @@ export class FileTree {
         cancel()
         return
       }
-      finished = true
+      editing.submitting = true
       try {
         await this.options.onCreateDirectory(parentPath, value)
-        this.editing = null
+        if (this.editing === editing) {
+          this.editing = null
+        }
         await this.reloadAfterMutation()
       } catch (error) {
-        finished = false
+        editing.submitting = false
         this.options.onError(errorDetail(error))
-        input.focus()
-        input.select()
+        if (input.isConnected) {
+          input.focus()
+          input.select()
+        }
       }
     }
 
     input.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.keyCode === 229) {
+        return
+      }
       if (event.key === 'Enter') {
         event.preventDefault()
         void submit(false)
@@ -408,17 +485,28 @@ export class FileTree {
   }
 
   private async toggleDirectory(entry: DirEntry): Promise<void> {
+    if (this.rootPath === null || this.disposed) {
+      return
+    }
     const key = pathKey(entry.path)
     if (this.expanded.has(key)) {
       this.expanded.delete(key)
       this.render()
       return
     }
+    const generation = this.generation
     this.expanded.set(key, entry.path)
     if (!this.cache.has(key)) {
       try {
-        this.cache.set(key, await this.options.listDirectory(entry.path))
+        const entries = await this.options.listDirectory(entry.path)
+        if (generation !== this.generation || this.disposed) {
+          return
+        }
+        this.cache.set(key, entries)
       } catch (error) {
+        if (generation !== this.generation || this.disposed) {
+          return
+        }
         this.expanded.delete(key)
         this.options.onError(errorDetail(error))
         return
@@ -428,6 +516,9 @@ export class FileTree {
   }
 
   private async reloadAfterMutation(): Promise<void> {
+    if (this.disposed || this.editing !== null) {
+      return
+    }
     this.cache.clear()
     await this.refresh()
   }
@@ -475,28 +566,41 @@ export class FileTree {
   }
 
   private async moveEntry(sourcePath: string, targetDir: string): Promise<void> {
-    if (!this.options.onMove || this.rootPath === null) {
+    if (!this.options.onMove || this.rootPath === null || this.disposed) {
       return
     }
+    const generation = this.generation
     try {
       const newPath = await this.options.onMove(sourcePath, targetDir)
+      if (generation !== this.generation || this.disposed) {
+        return
+      }
       this.applyMovedPath(sourcePath, newPath)
       this.expand(targetDir)
       await this.reloadAfterMutation()
     } catch (error) {
-      this.options.onError(errorDetail(error))
+      if (generation === this.generation && !this.disposed) {
+        this.options.onError(errorDetail(error))
+      }
     }
   }
 
   private async deleteEntry(entry: DirEntry): Promise<void> {
-    if (!this.options.onDelete) {
+    if (!this.options.onDelete || this.disposed) {
       return
     }
+    const generation = this.generation
     try {
       if (this.options.confirmDelete && !(await this.options.confirmDelete(entry))) {
         return
       }
+      if (generation !== this.generation || this.disposed) {
+        return
+      }
       await this.options.onDelete(entry.path)
+      if (generation !== this.generation || this.disposed) {
+        return
+      }
       this.cache.delete(pathKey(entry.path))
       for (const [key, dirPath] of Array.from(this.expanded.entries())) {
         if (isSamePath(dirPath, entry.path) || isPathInside(dirPath, entry.path)) {
@@ -505,7 +609,9 @@ export class FileTree {
       }
       await this.reloadAfterMutation()
     } catch (error) {
-      this.options.onError(errorDetail(error))
+      if (generation === this.generation && !this.disposed) {
+        this.options.onError(errorDetail(error))
+      }
     }
   }
 
@@ -532,11 +638,13 @@ export class FileTree {
       this.rootPath === null ||
       this.polling ||
       this.editing !== null ||
-      this.dragging !== null
+      this.dragging !== null ||
+      this.disposed
     ) {
       return
     }
     this.polling = true
+    const generation = this.generation
     try {
       const rootPath = this.rootPath
       let rootEntries: DirEntry[]
@@ -545,27 +653,43 @@ export class FileTree {
       } catch {
         return
       }
-      if (this.rootPath !== rootPath || this.editing !== null || this.dragging !== null) {
+      const isStale = (): boolean =>
+        generation !== this.generation ||
+        this.disposed ||
+        this.rootPath !== rootPath ||
+        this.editing !== null ||
+        this.dragging !== null
+      if (isStale()) {
         return
       }
       const nextCache = new Map<string, DirEntry[]>()
       nextCache.set(pathKey(rootPath), rootEntries)
       let changed = !entriesEqual(this.cache.get(pathKey(rootPath)), rootEntries)
       const expanded = Array.from(this.expanded.entries())
+      const failedKeys: string[] = []
       for (const [key, dirPath] of expanded) {
         try {
           const entries = await this.options.listDirectory(dirPath)
+          if (isStale()) {
+            return
+          }
           nextCache.set(key, entries)
           if (!entriesEqual(this.cache.get(key), entries)) {
             changed = true
           }
         } catch {
-          this.expanded.delete(key)
+          failedKeys.push(key)
           changed = true
+          if (isStale()) {
+            return
+          }
         }
       }
-      if (this.rootPath !== rootPath) {
+      if (isStale()) {
         return
+      }
+      for (const key of failedKeys) {
+        this.expanded.delete(key)
       }
       this.cache.clear()
       for (const [key, entries] of nextCache) {
@@ -581,7 +705,7 @@ export class FileTree {
 
   private readonly onRootContextMenu = (event: MouseEvent): void => {
     const target = event.target as Element | null
-    if (target && target.closest('.tree-item')) {
+    if (target && target.closest('.tree-dir, .tree-file, .tree-input')) {
       return
     }
     event.preventDefault()
@@ -590,6 +714,10 @@ export class FileTree {
 
   private readonly onRootDragOver = (event: DragEvent): void => {
     if (!this.dragging || this.rootPath === null) {
+      return
+    }
+    const target = event.target as Element | null
+    if (target && target.closest('.tree-item')) {
       return
     }
     const parent = parentDirectory(this.dragging.path)
@@ -611,6 +739,10 @@ export class FileTree {
 
   private readonly onRootDrop = (event: DragEvent): void => {
     if (!this.dragging || this.rootPath === null) {
+      return
+    }
+    const targetEl = event.target as Element | null
+    if (targetEl && targetEl.closest('.tree-item')) {
       return
     }
     const parent = parentDirectory(this.dragging.path)
@@ -674,8 +806,11 @@ export class FileTree {
     }
 
     document.body.appendChild(menu)
-    menu.style.left = `${x}px`
-    menu.style.top = `${y}px`
+    const rect = menu.getBoundingClientRect()
+    const left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))
+    const top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))
+    menu.style.left = `${left}px`
+    menu.style.top = `${top}px`
     this.menuEl = menu
 
     const onPointerDown = (event: MouseEvent): void => {

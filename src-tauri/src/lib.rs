@@ -226,11 +226,23 @@ fn read_image_file(
     read_image_bytes(&document_path, &image_src).map(tauri::ipc::Response::new)
 }
 
+fn is_reserved_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    let bytes = stem.as_bytes();
+    (stem.starts_with("COM") || stem.starts_with("LPT"))
+        && bytes.len() == 4
+        && bytes[3].is_ascii_digit()
+        && bytes[3] != b'0'
+}
+
 fn validate_entry_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err("名称不能为空".to_string());
     }
-    if name == "." || name == ".." {
+    if name == "." || name == ".." || name.starts_with('.') {
         return Err("名称无效".to_string());
     }
     if name.chars().any(|character| {
@@ -244,6 +256,9 @@ fn validate_entry_name(name: &str) -> Result<(), String> {
     }
     if name.ends_with(' ') || name.ends_with('.') {
         return Err("名称不能以空格或点结尾".to_string());
+    }
+    if is_reserved_device_name(name) {
+        return Err("名称为 Windows 保留设备名".to_string());
     }
     Ok(())
 }
@@ -259,11 +274,18 @@ fn rename_path_impl(source: &str, new_name: &str) -> Result<String, String> {
         .and_then(|value| value.to_str())
         .ok_or_else(|| "无效的源路径".to_string())?;
     let mut target_name = new_name.to_string();
-    if source_path.is_file()
-        && is_markdown_path(source_path)
-        && Path::new(&target_name).extension().is_none()
-    {
-        target_name.push_str(".md");
+    if source_path.is_file() && is_markdown_path(source_path) {
+        match Path::new(&target_name)
+            .extension()
+            .and_then(|value| value.to_str())
+        {
+            None => target_name.push_str(".md"),
+            Some(extension)
+                if matches!(extension.to_ascii_lowercase().as_str(), "md" | "markdown") => {}
+            Some(_) => {
+                return Err("Markdown 文件只能重命名为 .md 或 .markdown".to_string());
+            }
+        }
     }
     if target_name == current_name {
         return Ok(source_path.to_string_lossy().into_owned());
@@ -273,10 +295,14 @@ fn rename_path_impl(source: &str, new_name: &str) -> Result<String, String> {
         .filter(|value| !value.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let target = parent.join(&target_name);
-    let same_ignoring_case =
-        target.to_string_lossy().to_lowercase() == source_path.to_string_lossy().to_lowercase();
-    if target.exists() && !same_ignoring_case {
-        return Err("目标已存在同名文件或目录".to_string());
+    if target.exists() {
+        let same_entry = match (fs::canonicalize(source_path), fs::canonicalize(&target)) {
+            (Ok(left), Ok(right)) => left == right,
+            _ => false,
+        };
+        if !same_entry {
+            return Err("目标已存在同名文件或目录".to_string());
+        }
     }
     fs::rename(source_path, &target).map_err(|error| error.to_string())?;
     Ok(target.to_string_lossy().into_owned())
@@ -687,6 +713,11 @@ mod tests {
         assert!(rename_path_impl(a.to_string_lossy().as_ref(), "bad:name.md").is_err());
         assert!(rename_path_impl(a.to_string_lossy().as_ref(), "trailing.").is_err());
         assert!(rename_path_impl(a.to_string_lossy().as_ref(), "..").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), ".hidden.md").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "CON.md").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "com1").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "a.txt").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "a.bak.md").is_ok());
         let missing = dir.path().join("missing.md");
         assert!(rename_path_impl(missing.to_string_lossy().as_ref(), "c.md").is_err());
     }
@@ -762,6 +793,8 @@ mod tests {
         assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "新建目录").is_err());
         assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "").is_err());
         assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "a/b").is_err());
+        assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), ".hidden").is_err());
+        assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "NUL").is_err());
         let missing = dir.path().join("missing");
         assert!(create_directory_impl(missing.to_string_lossy().as_ref(), "x").is_err());
     }

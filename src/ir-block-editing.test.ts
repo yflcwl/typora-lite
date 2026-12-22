@@ -118,6 +118,76 @@ describe('ir block editing', () => {
     expect(selectionAfterDelete.anchorOffset).toBe(0)
   })
 
+  it('exits an empty list item into a paragraph after the list on enter', () => {
+    const { reset, onInput } = mountIr(
+      '<p data-block="0">前</p><ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲</li><li data-marker="-"></li></ul>',
+    )
+    const items = reset.querySelectorAll('li')
+    setCaret(items[1], 0)
+
+    const event = pressKey(reset, 'Enter')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelectorAll('li').length).toBe(1)
+    const children = Array.from(reset.children)
+    expect(children.map((child) => child.tagName)).toEqual(['P', 'UL', 'P'])
+    expect(children[2].getAttribute('data-block')).toBe('0')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(children[2])
+    expect(onInput).not.toHaveBeenCalled()
+  })
+
+  it('replaces a sole empty list item with an empty paragraph on enter', () => {
+    const { reset } = mountIr(
+      '<p data-block="0">前</p><ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-"></li></ul>',
+    )
+    setCaret(reset.querySelector('li') as HTMLElement, 0)
+
+    const event = pressKey(reset, 'Enter')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelector('ul')).toBeNull()
+    const children = Array.from(reset.children)
+    expect(children.map((child) => child.tagName)).toEqual(['P', 'P'])
+    expect((window.getSelection() as Selection).anchorNode).toBe(children[1])
+  })
+
+  it('removes an empty paragraph after a non-empty list and keeps caret in last item', () => {
+    const { reset, onInput } = mountIr(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲</li></ul><p data-block="0"></p>',
+    )
+    setCaret(reset.querySelector('p') as HTMLElement, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelector('p')).toBeNull()
+    const list = reset.querySelector('ul') as HTMLElement
+    expect(list).not.toBeNull()
+    const item = list.querySelector('li') as HTMLElement
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(item)
+    expect(selection.anchorOffset).toBe(item.childNodes.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes an empty paragraph and the empty list before it on backspace', () => {
+    const { reset, onInput } = mountIr(
+      '<p data-block="0">前</p><ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-"></li></ul><p data-block="0"></p><p data-block="0">后</p>',
+    )
+    setCaret(reset.querySelectorAll('p')[1], 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelector('ul')).toBeNull()
+    expect(reset.querySelectorAll('p').length).toBe(2)
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode?.textContent).toBe('前')
+    expect(selection.anchorOffset).toBe(1)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
   it('inserts a paragraph instead of another heading on enter at heading start', () => {
     const { reset, onInput } = mountIr(HEADING_HTML)
     setCaret(headingMarker(reset), 0)

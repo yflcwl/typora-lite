@@ -24,6 +24,57 @@ function isEmptyParagraph(element: HTMLElement): boolean {
   return (element.textContent ?? '').replace(EMPTY_TEXT_PATTERN, '') === ''
 }
 
+function isListElement(element: HTMLElement): boolean {
+  return element.tagName === 'UL' || element.tagName === 'OL'
+}
+
+function isEmptyList(element: HTMLElement): boolean {
+  if (!isListElement(element) || element.querySelector('img, input')) {
+    return false
+  }
+  return (element.textContent ?? '').replace(EMPTY_TEXT_PATTERN, '') === ''
+}
+
+function isEmptyListItem(element: HTMLElement): boolean {
+  if (
+    element.tagName !== 'LI' ||
+    element.querySelector('ul, ol, img, input')
+  ) {
+    return false
+  }
+  return (element.textContent ?? '').replace(EMPTY_TEXT_PATTERN, '') === ''
+}
+
+function closestListItem(reset: HTMLElement, node: Node): HTMLElement | null {
+  let current: Element | null =
+    node instanceof Element ? node : node.parentElement
+  while (current && current !== reset) {
+    if (current.tagName === 'LI') {
+      return current as HTMLElement
+    }
+    current = current.parentElement
+  }
+  return null
+}
+
+function placeCaretInsideLastListItem(reset: HTMLElement, list: HTMLElement): void {
+  const items = list.querySelectorAll('li')
+  const last = items[items.length - 1]
+  if (!last) {
+    placeCaret(reset, list, false)
+    return
+  }
+  const range = reset.ownerDocument.createRange()
+  range.selectNodeContents(last)
+  range.collapse(false)
+  const selection = reset.ownerDocument.getSelection()
+  if (!selection) {
+    return
+  }
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
 function headingText(heading: HTMLElement): string {
   const marker = heading.querySelector(HEADING_MARKER_SELECTOR)
   return (heading.textContent ?? '').replace(marker?.textContent ?? '', '').replace(EMPTY_TEXT_PATTERN, '')
@@ -94,6 +145,29 @@ export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): 
     return false
   }
 
+  if (event.key === 'Enter' && isListElement(block)) {
+    const item = closestListItem(reset, range.startContainer)
+    if (
+      item &&
+      item.parentElement === block &&
+      isEmptyListItem(item) &&
+      item.nextElementSibling === null
+    ) {
+      const paragraph = reset.ownerDocument.createElement('p')
+      paragraph.setAttribute('data-block', '0')
+      if (block.querySelectorAll('li').length === 1) {
+        block.replaceWith(paragraph)
+      } else {
+        item.remove()
+        block.after(paragraph)
+      }
+      placeCaret(reset, paragraph, false)
+      event.preventDefault()
+      event.stopPropagation()
+      return true
+    }
+  }
+
   if (event.key === 'Enter' && isHeading(block) && isCaretAtBlockStart(block, range)) {
     if (headingText(block) === '') {
       return false
@@ -121,13 +195,44 @@ export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): 
   if ((event.key === 'Backspace' || event.key === 'Delete') && isEmptyParagraph(block)) {
     const previous = block.previousElementSibling
     const next = block.nextElementSibling
-    const usePrevious = event.key === 'Backspace' && previous instanceof HTMLElement
-    const target = usePrevious ? previous : next instanceof HTMLElement ? next : null
+    const preferPrevious = event.key === 'Backspace'
+    let target: HTMLElement | null = null
+    let atEnd = false
+    if (preferPrevious && previous instanceof HTMLElement) {
+      target = previous
+      atEnd = true
+    } else if (next instanceof HTMLElement) {
+      target = next
+    } else if (previous instanceof HTMLElement) {
+      target = previous
+      atEnd = true
+    }
     if (!target) {
       return false
     }
+    if (atEnd && isListElement(target)) {
+      const beforeList = target.previousElementSibling
+      block.remove()
+      if (isEmptyList(target)) {
+        target.remove()
+        if (beforeList instanceof HTMLElement) {
+          placeCaret(reset, beforeList, true)
+        } else if (next instanceof HTMLElement) {
+          placeCaret(reset, next, false)
+        } else {
+          const paragraph = reset.ownerDocument.createElement('p')
+          paragraph.setAttribute('data-block', '0')
+          paragraph.appendChild(reset.ownerDocument.createElement('br'))
+          reset.appendChild(paragraph)
+          placeCaret(reset, paragraph, false)
+        }
+      } else {
+        placeCaretInsideLastListItem(reset, target)
+      }
+      return finish(reset, event)
+    }
     block.remove()
-    placeCaret(reset, target, usePrevious)
+    placeCaret(reset, target, atEnd)
     return finish(reset, event)
   }
 

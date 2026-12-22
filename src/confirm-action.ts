@@ -22,6 +22,11 @@ export function confirmAction(options: ConfirmActionOptions): Promise<boolean> {
       return
     }
 
+    const previousFocus =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null
+
     title.textContent = options.title
     message.textContent = options.message
     okButton.textContent = options.confirmLabel ?? '确定'
@@ -39,6 +44,9 @@ export function confirmAction(options: ConfirmActionOptions): Promise<boolean> {
       cancelButton.removeEventListener('click', onCancel)
       modal.removeEventListener('click', onBackdrop)
       document.removeEventListener('keydown', onKeydown)
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus()
+      }
       resolve(result)
     }
     const onConfirm = (): void => finish(true)
@@ -49,10 +57,29 @@ export function confirmAction(options: ConfirmActionOptions): Promise<boolean> {
       }
     }
     const onKeydown = (event: KeyboardEvent): void => {
+      if (event.isComposing) {
+        return
+      }
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
         finish(false)
+        return
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        event.stopPropagation()
+        finish(document.activeElement === cancelButton ? false : true)
+        return
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (document.activeElement === cancelButton) {
+          okButton.focus()
+        } else {
+          cancelButton.focus()
+        }
       }
     }
 

@@ -104,7 +104,7 @@
 ### 5.5 删除确认框（`src/confirm-action.ts` + `index.html`）
 
 - 静态模态框 `#confirm-modal`：标题、消息、取消、确认按钮（危险样式）。
-- `confirmAction({ title, message, confirmLabel }): Promise<boolean>`；支持 Esc/遮罩取消、Enter 确认；打开时聚焦取消按钮。
+- `confirmAction({ title, message, confirmLabel }): Promise<boolean>`；支持 Esc/遮罩取消；Enter 在取消按钮上取消、在其他位置确认；打开时聚焦取消按钮，Tab 在取消/确认之间循环，关闭后恢复触发前焦点。
 - 全局快捷键 `isModalOpen` 纳入确认框状态。
 
 ### 5.6 接线（`src/tauri.ts`、`src/main.ts`）

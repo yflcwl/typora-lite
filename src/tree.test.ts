@@ -454,6 +454,117 @@ describe('FileTree', () => {
     expect(onMove).not.toHaveBeenCalled()
   })
 
+  it('rejects_invalid_nested_drops_without_bubbling_to_root', async () => {
+    const onMove = vi.fn(async (source: string) => source)
+    const parentPath = 'C:\\notes\\parent'
+    const childPath = 'C:\\notes\\parent\\child'
+    const { rootEl, tree, dirs } = setup(
+      { onMove },
+      { root: [{ name: 'parent', path: parentPath, isDir: true }] },
+    )
+    dirs.set(parentPath, [{ name: 'child', path: childPath, isDir: true }])
+    dirs.set(childPath, [])
+    await tree.setRoot(ROOT)
+    ;(rootEl.querySelector('.tree-dir') as HTMLButtonElement).click()
+    await flush()
+
+    const parentButton = rootEl.querySelector(
+      '.tree-dir[data-path="C:\\\\notes\\\\parent"]',
+    ) as HTMLButtonElement
+    const childButton = rootEl.querySelector(
+      '.tree-dir[data-path="C:\\\\notes\\\\parent\\\\child"]',
+    ) as HTMLButtonElement
+    expect(parentButton).not.toBeNull()
+    expect(childButton).not.toBeNull()
+
+    const dt = fakeDataTransfer()
+    childButton.dispatchEvent(dragEvent('dragstart', dt))
+    const overSelf = dragEvent('dragover', dt)
+    childButton.dispatchEvent(overSelf)
+    expect(overSelf.defaultPrevented).toBe(false)
+    childButton.dispatchEvent(dragEvent('drop', dt))
+    await flush()
+    expect(onMove).not.toHaveBeenCalled()
+
+    const dt2 = fakeDataTransfer()
+    childButton.dispatchEvent(dragEvent('dragstart', dt2))
+    const overParent = dragEvent('dragover', dt2)
+    parentButton.dispatchEvent(overParent)
+    expect(overParent.defaultPrevented).toBe(false)
+    parentButton.dispatchEvent(dragEvent('drop', dt2))
+    await flush()
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('ignores_ime_enter_when_renaming', async () => {
+    const onRename = vi.fn(async (path: string, name: string) => path.replace('a.md', name))
+    const { rootEl, tree } = setup({ onRename })
+    await tree.setRoot(ROOT)
+
+    openMenu(rootEl.querySelector('.tree-file') as HTMLElement)
+    menuAction('rename').click()
+    const input = rootEl.querySelector('.tree-input') as HTMLInputElement
+    input.value = 'b.md'
+    const event = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    })
+    input.dispatchEvent(event)
+    await flush()
+
+    expect(onRename).not.toHaveBeenCalled()
+    expect(rootEl.querySelector('.tree-input')).not.toBeNull()
+  })
+
+  it('blur_submit_does_not_clear_a_newer_edit_session', async () => {
+    let resolveRename!: (value: string) => void
+    const onRename = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveRename = resolve
+        }),
+    )
+    const { rootEl, tree } = setup({ onRename })
+    await tree.setRoot(ROOT)
+
+    openMenu(rootEl.querySelector('.tree-file') as HTMLElement)
+    menuAction('rename').click()
+    const input = rootEl.querySelector('.tree-input') as HTMLInputElement
+    input.value = 'b.md'
+    input.dispatchEvent(new Event('blur'))
+    await tree.startNewDirectory()
+    const newInput = rootEl.querySelector('.tree-input') as HTMLInputElement
+    newInput.value = '新目录'
+
+    resolveRename('C:\\notes\\b.md')
+    await flush()
+
+    const remaining = rootEl.querySelector('.tree-input') as HTMLInputElement | null
+    expect(remaining).not.toBeNull()
+    expect(remaining?.value).toBe('新目录')
+  })
+
+  it('dispose_discards_in_flight_refresh_results', async () => {
+    let resolveList!: (entries: DirEntry[]) => void
+    const { rootEl, tree, listDirectory } = setup()
+    await tree.setRoot(ROOT)
+    listDirectory.mockImplementationOnce(
+      () =>
+        new Promise<DirEntry[]>((resolve) => {
+          resolveList = resolve
+        }),
+    )
+
+    const pending = tree.refresh()
+    tree.dispose()
+    resolveList(rootEntries)
+    await pending
+
+    expect(rootEl.childNodes.length).toBe(0)
+  })
+
   it('drops_nested_file_onto_root_area', async () => {
     const onMove = vi.fn(async (source: string, targetDir: string) => {
       const name = source.split('\\').pop() as string

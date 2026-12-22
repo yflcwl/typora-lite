@@ -61,6 +61,41 @@ describe('confirmAction', () => {
     expect(modal.hidden).toBe(true)
   })
 
+  it('supports_enter_on_cancel_and_confirm_and_restores_focus', async () => {
+    const modal = mountModal()
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.focus()
+
+    let promise = confirmAction({ title: 't', message: 'm' })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await expect(promise).resolves.toBe(false)
+    expect(document.activeElement).toBe(outside)
+
+    promise = confirmAction({ title: 't', message: 'm' })
+    ;(document.getElementById('confirm-ok') as HTMLButtonElement).focus()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await expect(promise).resolves.toBe(true)
+    expect(modal.hidden).toBe(true)
+    expect(document.activeElement).toBe(outside)
+  })
+
+  it('traps_tab_focus_inside_the_dialog', async () => {
+    mountModal()
+    const promise = confirmAction({ title: 't', message: 'm' })
+    const cancel = document.getElementById('confirm-cancel') as HTMLButtonElement
+    const ok = document.getElementById('confirm-ok') as HTMLButtonElement
+    expect(document.activeElement).toBe(cancel)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    expect(document.activeElement).toBe(ok)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    expect(document.activeElement).toBe(cancel)
+
+    cancel.click()
+    await expect(promise).resolves.toBe(false)
+  })
+
   it('ignores_clicks_inside_modal_and_returns_false_when_missing_dom', async () => {
     const modal = mountModal()
     const promise = confirmAction({ title: 't', message: 'm' })

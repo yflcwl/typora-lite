@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { convertListMarkerInput, setupIrListShortcut } from './ir-list-shortcut'
+
+function mount(innerHtml: string) {
+  document.body.innerHTML =
+    `<div id="editor"><div class="vditor-ir"><pre class="vditor-reset" contenteditable="true">${innerHtml}</pre></div></div>`
+  const container = document.getElementById('editor') as HTMLElement
+  const reset = container.querySelector('.vditor-reset') as HTMLElement
+  return { container, reset }
+}
+
+function setCaret(node: Node, offset: number) {
+  const range = document.createRange()
+  range.setStart(node, offset)
+  range.collapse(true)
+  const selection = window.getSelection() as Selection
+  selection.removeAllRanges()
+  selection.addRange(range)
+  return range
+}
+
+function currentRange(): Range {
+  return (window.getSelection() as Selection).getRangeAt(0)
+}
+
+describe('ir list shortcut', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    window.getSelection()?.removeAllRanges()
+  })
+
+  it('converts_dash_space_paragraph_to_bullet_list_and_sets_caret_in_item', () => {
+    const { reset } = mount('<p data-block="0">- </p>')
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 2)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    const list = reset.querySelector('ul') as HTMLElement
+    expect(list).not.toBeNull()
+    expect(list.getAttribute('data-marker')).toBe('-')
+    expect(list.getAttribute('data-block')).toBe('0')
+    const item = list.querySelector('li') as HTMLElement
+    expect(item).not.toBeNull()
+    expect(item.textContent).toBe('')
+    expect(currentRange().startContainer).toBe(item)
+    expect(currentRange().startOffset).toBe(0)
+    expect(reset.querySelector('p')).toBeNull()
+  })
+
+  it('converts_ordered_star_and_plus_markers_preserving_marker', () => {
+    for (const [text, tag, marker] of [
+      ['1. ', 'OL', '1.'],
+      ['3. ', 'OL', '3.'],
+      ['* ', 'UL', '*'],
+      ['+ ', 'UL', '+'],
+    ] as const) {
+      document.body.innerHTML = ''
+      const { reset } = mount(`<p data-block="0">${text}</p>`)
+      const paragraph = reset.querySelector('p') as HTMLElement
+      setCaret(paragraph.firstChild as Text, text.length)
+
+      expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+      const list = reset.querySelector(tag.toLowerCase()) as HTMLElement
+      expect(list).not.toBeNull()
+      expect(list.getAttribute('data-marker')).toBe(marker)
+      expect(list.querySelector('li')?.getAttribute('data-marker')).toBe(marker)
+    }
+  })
+
+  it('ignores_non_matching_or_non_trailing_paragraphs', () => {
+    const cases: Array<[string, number]> = [
+      ['-', 1],
+      ['-- ', 3],
+      ['- item', 2],
+      ['1.', 2],
+      ['1.x ', 4],
+      ['-  a', 2],
+    ]
+    for (const [text, offset] of cases) {
+      document.body.innerHTML = ''
+      const { reset } = mount(`<p data-block="0">${text}</p>`)
+      const paragraph = reset.querySelector('p') as HTMLElement
+      setCaret(paragraph.firstChild as Text, offset)
+      expect(convertListMarkerInput(reset, currentRange())).toBe(false)
+      expect(reset.querySelector('ul, ol')).toBeNull()
+    }
+  })
+
+  it('does_not_convert_when_caret_not_at_end', () => {
+    const { reset } = mount('<p data-block="0">- </p>')
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 1)
+    expect(convertListMarkerInput(reset, currentRange())).toBe(false)
+  })
+
+  it('listener_converts_after_input_and_re_dispatches_input_once', () => {
+    const { container, reset } = mount('<p data-block="0">- </p>')
+    const cleanup = setupIrListShortcut(container)
+    const onInput = vi.fn()
+    reset.addEventListener('input', onInput)
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 2)
+
+    reset.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }))
+
+    expect(reset.querySelector('ul')).not.toBeNull()
+    expect(onInput).toHaveBeenCalledTimes(2)
+    expect(cleanup).toBeTypeOf('function')
+  })
+
+  it('listener_ignores_composing_input_and_non_list_content', () => {
+    const { container, reset } = mount('<p data-block="0">- </p>')
+    const cleanup = setupIrListShortcut(container)
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 2)
+
+    reset.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    expect(reset.querySelector('ul')).toBeNull()
+
+    cleanup()
+    reset.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    expect(reset.querySelector('ul')).toBeNull()
+  })
+})

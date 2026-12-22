@@ -15,6 +15,7 @@ import { extractHeadings, renderOutline } from './outline'
 import { isPathInside, isSamePath, replacePathPrefix } from './path-utils'
 import { setupCodeBlockEnhancements } from './code-blocks'
 import { setupIrBlockEditing } from './ir-block-editing'
+import { setupIrListShortcut } from './ir-list-shortcut'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
 import { setupTableSupport } from './table-support'
 import { tsvToMarkdown } from './table-utils'
@@ -434,6 +435,7 @@ const editor: EditorHandle = createEditor(editorContainer, initialTheme, {
 await editor.ready
 setupCodeBlockEnhancements(editorContainer)
 setupIrBlockEditing(editorContainer)
+setupIrListShortcut(editorContainer)
 const tableSupport = setupTableSupport({
   container: editorContainer,
   getMode: () => (editor.isSourceMode() ? 'sv' : 'ir'),
@@ -545,9 +547,20 @@ async function openFolder(): Promise<void> {
     if (!folder) {
       return
     }
+    const previous = currentFolder
+    if (!(await tree.setRoot(folder))) {
+      if (previous !== null) {
+        folderNameEl.textContent = fileNameFromPath(previous)
+        await tree.setRoot(previous)
+      } else {
+        folderNameEl.textContent = ''
+        await tree.setRoot(null)
+        newDirButton.disabled = true
+      }
+      return
+    }
     currentFolder = folder
     folderNameEl.textContent = fileNameFromPath(folder)
-    await tree.setRoot(folder)
     newDirButton.disabled = false
     showSidebarTab('files')
   } catch (error) {
@@ -768,7 +781,11 @@ function isTreeInputFocused(): boolean {
 
 bindShortcutHandler(window, {
   isModalOpen: () =>
-    !unsavedModal.hidden || isTableDialogOpen() || isConfirmDialogOpen() || isTreeInputFocused(),
+    !unsavedModal.hidden ||
+    isTableDialogOpen() ||
+    isConfirmDialogOpen() ||
+    isTreeInputFocused() ||
+    tree.isMenuOpen(),
   onCommand: (command) => {
     void handleCommand(command)
   },
