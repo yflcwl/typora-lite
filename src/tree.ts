@@ -77,11 +77,11 @@ export class FileTree {
     this.closeMenu()
     this.editing = null
     this.dragging = null
-    this.expanded.clear()
-    this.cache.clear()
-    this.rootPath = rootPath
-    this.rootEl.replaceChildren()
     if (rootPath === null) {
+      this.expanded.clear()
+      this.cache.clear()
+      this.rootPath = null
+      this.rootEl.replaceChildren()
       return true
     }
     let entries: DirEntry[]
@@ -89,14 +89,20 @@ export class FileTree {
       entries = await this.options.listDirectory(rootPath)
     } catch (error) {
       if (generation === this.generation && !this.disposed) {
-        this.rootPath = null
         this.options.onError(errorDetail(error))
+        if (this.rootPath !== null) {
+          this.startPolling()
+        }
       }
       return false
     }
     if (generation !== this.generation || this.disposed) {
       return false
     }
+    this.expanded.clear()
+    this.cache.clear()
+    this.rootPath = rootPath
+    this.rootEl.replaceChildren()
     this.cache.set(pathKey(rootPath), entries)
     this.render()
     this.startPolling()

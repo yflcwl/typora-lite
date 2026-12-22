@@ -8,6 +8,7 @@ class FakeVditor {
   mode: 'ir' | 'sv' = 'ir'
   focused = false
   inserted: string[] = []
+  insertedValues: string[] = []
 
   constructor(container: HTMLElement, options: Record<string, any>) {
     this.options = options
@@ -42,7 +43,9 @@ class FakeVditor {
 
   deleteValue(): void {}
 
-  insertValue(): void {}
+  insertValue(value: string): void {
+    this.insertedValues.push(value)
+  }
 
   insertMD(markdown: string): void {
     this.inserted.push(markdown)
@@ -124,6 +127,27 @@ describe('editor image helpers', () => {
     const result = await fake.options.upload.handler(files)
     expect(onUploadImages).toHaveBeenCalledWith(files)
     expect(result).toBeNull()
+  })
+
+  it('inserts text through the active editor mode without a fallback write', async () => {
+    const execCommand = vi.fn(() => false)
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+    })
+    const { handle } = mountEditor()
+    await handle.ready
+    const fake = FakeVditor.last as FakeVditor
+
+    handle.insertText('source text')
+    expect(execCommand).toHaveBeenCalledExactlyOnceWith('insertText', false, 'source text')
+    expect(fake.insertedValues).toEqual([])
+
+    execCommand.mockClear()
+    fake.mode = 'sv'
+    handle.insertText('source mode')
+    expect(execCommand).not.toHaveBeenCalled()
+    expect(fake.insertedValues).toEqual(['source mode'])
   })
 
   it('returns_empty_snapshot_before_ready', () => {

@@ -29,10 +29,7 @@ interface MirrorEntry {
   code: HTMLElement
   language: string | null
   source: string | null
-  visible: boolean
-  scrollTop: number
   lastOpacity: string
-  usedHljs: boolean
 }
 
 function escapeHtml(value: string): string {
@@ -48,22 +45,15 @@ function cleanLanguage(raw: string | null | undefined): string {
 
 function highlightCode(code: string, language: string): string {
   const hljs = window.hljs
-  if (!hljs) {
-    return escapeHtml(code)
-  }
   const normalized = language.trim().toLowerCase()
-  try {
-    if (normalized && hljs.getLanguage(normalized)) {
-      return hljs.highlight(code, {
-        language: normalized,
-        ignoreIllegals: true,
-      }).value
-    }
-    if (!normalized && code.trim() !== '') {
-      return hljs.highlightAuto(code).value
-    }
-  } catch {
-    // Fall back to plain escaped text below.
+  if (normalized && hljs.getLanguage(normalized)) {
+    return hljs.highlight(code, {
+      language: normalized,
+      ignoreIllegals: true,
+    }).value
+  }
+  if (!normalized && code.trim() !== '') {
+    return hljs.highlightAuto(code).value
   }
   return escapeHtml(code)
 }
@@ -71,14 +61,12 @@ function highlightCode(code: string, language: string): string {
 function buildLanguageOptions(): LanguageOption[] {
   const map = new Map<string, Set<string>>()
   const hljs = window.hljs
-  if (hljs) {
-    for (const name of hljs.listLanguages()) {
-      const definition = hljs.getLanguage(name)
-      const aliases = Array.isArray(definition?.aliases)
-        ? definition.aliases
-        : []
-      map.set(name, new Set(aliases))
-    }
+  for (const name of hljs.listLanguages()) {
+    const definition = hljs.getLanguage(name)
+    const aliases = Array.isArray(definition?.aliases)
+      ? definition.aliases
+      : []
+    map.set(name, new Set(aliases))
   }
   for (const extra of ['mermaid', 'plaintext']) {
     if (!map.has(extra)) {
@@ -151,16 +139,7 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
   layer.setAttribute('aria-hidden', 'true')
   container.appendChild(layer)
 
-  let languageOptions: LanguageOption[] | null = null
-  let optionsBuiltWithHljs = false
-  const getLanguageOptions = (): LanguageOption[] => {
-    const hasHljs = Boolean(window.hljs)
-    if (!languageOptions || (hasHljs && !optionsBuiltWithHljs)) {
-      languageOptions = buildLanguageOptions()
-      optionsBuiltWithHljs = hasHljs
-    }
-    return languageOptions
-  }
+  const languageOptions = buildLanguageOptions()
   const dropdown = document.createElement('div')
   dropdown.className = LANGUAGE_DROPDOWN_CLASS
   dropdown.setAttribute('role', 'listbox')
@@ -171,9 +150,6 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
   const mermaidRequested = new WeakSet<Element>()
   let scheduled = false
   let frame = 0
-  let layoutScheduled = false
-  let layoutFrame = 0
-  let scroller: HTMLElement | null = null
   let activeInfo: HTMLElement | null = null
   let activeQuery = ''
   let activeBlockIndex = -1
@@ -281,7 +257,7 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
     activeInfo = info
     activeQuery = query
     activeBlockIndex = findBlockIndex(info)
-    filteredLanguages = filterLanguageOptions(getLanguageOptions(), query)
+    filteredLanguages = filterLanguageOptions(languageOptions, query)
     const currentLanguage = cleanLanguage(info.textContent)
     if (query.trim() === '') {
       const currentIndex = filteredLanguages.findIndex(
@@ -341,10 +317,7 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
       code,
       language: null,
       source: null,
-      visible: false,
-      scrollTop: 0,
       lastOpacity: '',
-      usedHljs: false,
     }
     mirrors.set(node, entry)
     return entry
@@ -380,15 +353,9 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
       entry.code.className = className
     }
     const source = editableCode?.textContent ?? ''
-    const hasHljs = Boolean(window.hljs)
-    if (
-      entry.language !== language ||
-      entry.source !== source ||
-      entry.usedHljs !== hasHljs
-    ) {
+    if (entry.language !== language || entry.source !== source) {
       entry.language = language
       entry.source = source
-      entry.usedHljs = hasHljs
       const html = highlightCode(source, language)
       if (entry.code.innerHTML !== html) {
         entry.code.innerHTML = html
@@ -426,9 +393,8 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
     }
     const activeNodes = new Set(nodes)
     const sourceMode = document.documentElement.classList.contains('source-mode')
-    scroller = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
-    const scrollTop = scroller?.scrollTop ?? 0
     const containerRect = container.getBoundingClientRect()
+    const scrollTop = container.scrollTop
 
     for (const node of nodes) {
       const entry = getMirrorEntry(node)
@@ -451,21 +417,17 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
           : editablePre.getBoundingClientRect()
 
       if (!preRect || preRect.width === 0 || preRect.height === 0) {
-        entry.visible = false
         entry.mirror.style.display = 'none'
         continue
       }
 
       const left = preRect.left - containerRect.left
-      const top = preRect.top - containerRect.top
-      entry.visible = true
-      entry.scrollTop = scrollTop
+      const top = preRect.top - containerRect.top + scrollTop
       const mirrorStyle = entry.mirror.style
       mirrorStyle.display = 'block'
       mirrorStyle.left = `${left}px`
       mirrorStyle.top = `${top}px`
       mirrorStyle.width = `${preRect.width}px`
-      mirrorStyle.transform = 'translate3d(0, 0, 0)'
       const opacity = getComputedStyle(node).opacity
       if (entry.lastOpacity !== opacity) {
         entry.lastOpacity = opacity
@@ -481,23 +443,6 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
     }
   }
 
-  const syncLayout = (): void => {
-    if (!scroller || !scroller.isConnected) {
-      scroller = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
-    }
-    if (!scroller) {
-      return
-    }
-    const scrollTop = scroller.scrollTop
-    for (const entry of mirrors.values()) {
-      if (!entry.visible) {
-        continue
-      }
-      const delta = entry.scrollTop - scrollTop
-      entry.mirror.style.transform = `translate3d(0, ${delta}px, 0)`
-    }
-  }
-
   const scheduleSync = (): void => {
     if (scheduled) {
       return
@@ -507,18 +452,6 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
       scheduled = false
       frame = 0
       syncAll()
-    })
-  }
-
-  const scheduleLayout = (): void => {
-    if (layoutScheduled || scheduled) {
-      return
-    }
-    layoutScheduled = true
-    layoutFrame = window.requestAnimationFrame(() => {
-      layoutScheduled = false
-      layoutFrame = 0
-      syncLayout()
     })
   }
 
@@ -600,7 +533,6 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
   }
 
   const onContainerScroll = (): void => {
-    scheduleLayout()
     closeLanguageDropdown()
   }
 
@@ -640,6 +572,13 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
   })
   const resizeObserver = new ResizeObserver(scheduleSync)
   resizeObserver.observe(container)
+  const contentResizeObserver = new ResizeObserver(scheduleSync)
+  const resetElement = container.querySelector<HTMLElement>(
+    '.vditor-ir .vditor-reset',
+  )
+  if (resetElement) {
+    contentResizeObserver.observe(resetElement)
+  }
   container.addEventListener('input', onContainerInput, true)
   container.addEventListener('compositionend', onContainerInput, true)
   container.addEventListener('click', onContainerClick)
@@ -653,6 +592,7 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
     observer.disconnect()
     rootObserver.disconnect()
     resizeObserver.disconnect()
+    contentResizeObserver.disconnect()
     container.removeEventListener('input', onContainerInput, true)
     container.removeEventListener('compositionend', onContainerInput, true)
     container.removeEventListener('click', onContainerClick)
@@ -662,9 +602,6 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
     document.removeEventListener('pointerdown', onDocumentPointerDown, true)
     if (frame !== 0) {
       window.cancelAnimationFrame(frame)
-    }
-    if (layoutFrame !== 0) {
-      window.cancelAnimationFrame(layoutFrame)
     }
     layer.remove()
     dropdown.remove()

@@ -61,11 +61,7 @@ export async function createDirectory(parent: string, name: string): Promise<str
 }
 
 export async function getStartupFile(): Promise<string | null> {
-  try {
-    return await invoke<string | null>('get_startup_file')
-  } catch {
-    return null
-  }
+  return invoke<string | null>('get_startup_file')
 }
 
 export async function readClipboardText(): Promise<string> {

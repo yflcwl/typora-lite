@@ -15,7 +15,13 @@ import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
 import { isPathInside, isSamePath, replacePathPrefix } from './path-utils'
 import { setupCodeBlockEnhancements } from './code-blocks'
+import { setupBlockDragging } from './block-drag'
 import { setupIrBlockEditing } from './ir-block-editing'
+import {
+  isRangeInHeading,
+  normalizeHeadingPasteText,
+  setupIrHeadingPaste,
+} from './ir-heading-paste'
 import { setupIrListShortcut } from './ir-list-shortcut'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
 import { setupTableSupport } from './table-support'
@@ -350,10 +356,7 @@ function centerTypewriter(): void {
   if (!typewriterOn || editor.isSourceMode()) {
     return
   }
-  const scroller = editorContainer.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
-  if (!scroller) {
-    return
-  }
+  const scroller = editorContainer
   const selection = window.getSelection()
   if (!selection || selection.rangeCount === 0) {
     return
@@ -449,7 +452,7 @@ backToTop = setupBackToTop({
   getScroller: () =>
     editor.isSourceMode()
       ? editorContainer.querySelector<HTMLElement>('.vditor-sv')
-      : editorContainer.querySelector<HTMLElement>('.vditor-ir .vditor-reset'),
+      : editorContainer,
 })
 setupCodeBlockEnhancements(editorContainer)
 setupIrBlockEditing(editorContainer)
@@ -459,6 +462,11 @@ const tableSupport = setupTableSupport({
   getMode: () => (editor.isSourceMode() ? 'sv' : 'ir'),
   captureSelection: () => editor.captureSelection(),
   insertMarkdownAt: (markdown, selection) => editor.insertMarkdownAt(markdown, selection),
+})
+setupIrHeadingPaste(editorContainer)
+setupBlockDragging(editorContainer, {
+  isSourceMode: () => editor.isSourceMode(),
+  onChange: () => editor.emitChange(),
 })
 
 function syncActivePath(oldPath: string, newPath: string): void {
@@ -566,16 +574,7 @@ async function openFolder(): Promise<void> {
     if (!folder) {
       return
     }
-    const previous = currentFolder
     if (!(await tree.setRoot(folder))) {
-      if (previous !== null) {
-        folderNameEl.textContent = fileNameFromPath(previous)
-        await tree.setRoot(previous)
-      } else {
-        folderNameEl.textContent = ''
-        await tree.setRoot(null)
-        newDirButton.disabled = true
-      }
       return
     }
     currentFolder = folder
@@ -587,11 +586,9 @@ async function openFolder(): Promise<void> {
   }
 }
 
-function closeWindow(): void {
+async function closeWindow(): Promise<void> {
   try {
-    void getCurrentWindow()
-      .close()
-      .catch((error) => showToast(`退出失败：${errorDetail(error)}`, true))
+    await getCurrentWindow().close()
   } catch (error) {
     showToast(`退出失败：${errorDetail(error)}`, true)
   }
@@ -620,7 +617,7 @@ async function handleCommand(command: MenuCommand): Promise<void> {
         }
         break
       case 'file.quit':
-        closeWindow()
+        await closeWindow()
         break
       case 'edit.undo':
         clickEditorToolbar('undo')
@@ -659,7 +656,16 @@ async function handleCommand(command: MenuCommand): Promise<void> {
               return
             }
           }
-          editor.insertText(text)
+          let pasteText = text
+          if (selection.mode === 'ir' && selection.range) {
+            const reset = editorContainer.querySelector<HTMLElement>(
+              '.vditor-ir .vditor-reset',
+            )
+            if (reset && isRangeInHeading(reset, selection.range)) {
+              pasteText = normalizeHeadingPasteText(text)
+            }
+          }
+          editor.insertText(pasteText)
         })
         break
       case 'edit.select-all':
@@ -849,7 +855,11 @@ refreshOutline('')
 tree.setActive(null)
 tree.setRoot(null)
 
-const startupFile = await getStartupFile()
-if (startupFile) {
-  await controller.openPath(startupFile)
+try {
+  const startupFile = await getStartupFile()
+  if (startupFile) {
+    await controller.openPath(startupFile)
+  }
+} catch (error) {
+  showToast(`读取启动文件失败：${errorDetail(error)}`, true)
 }

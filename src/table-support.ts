@@ -289,8 +289,9 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
       maxLeft,
       Math.max(0, tableRect.left - containerRect.left),
     )
+    const scrollTop = container.scrollTop
     toolbar.style.left = `${left}px`
-    toolbar.style.top = `${Math.max(0, top)}px`
+    toolbar.style.top = `${Math.max(0, top + scrollTop)}px`
   }
 
   const updateToolbar = (): void => {
@@ -411,8 +412,8 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
   }
 
   let scrollObserver: MutationObserver | null = null
-  const observedRoot = resetElement() ?? container
-  if (typeof MutationObserver !== 'undefined') {
+  const observedRoot = resetElement()
+  if (observedRoot) {
     scrollObserver = new MutationObserver((records) => {
       for (const record of records) {
         if (record.addedNodes.length === 0) {

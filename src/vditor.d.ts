@@ -38,5 +38,5 @@ interface VditorGlobal {
 
 interface Window {
   Vditor: VditorGlobal
-  hljs?: HljsInstance
+  hljs: HljsInstance
 }

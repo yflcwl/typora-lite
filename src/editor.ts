@@ -26,6 +26,7 @@ export interface EditorHandle {
   setTypewriterMode(enabled: boolean): void
   captureSelection(): EditorSelectionSnapshot
   insertMarkdownAt(markdown: string, selection: EditorSelectionSnapshot): void
+  emitChange(): void
 }
 
 function isDark(theme: EditorTheme): boolean {
@@ -126,6 +127,12 @@ export function createEditor(
 
     getValue: () => (readyFlag ? vditor.getValue() : (pendingValue ?? '')),
 
+    emitChange: () => {
+      if (readyFlag) {
+        callbacks.onInput(vditor.getValue())
+      }
+    },
+
     setValue: (markdown: string) => {
       if (!readyFlag) {
         pendingValue = markdown
@@ -166,10 +173,11 @@ export function createEditor(
         return
       }
       vditor.focus()
-      const inserted = document.execCommand('insertText', false, text)
-      if (!inserted) {
+      if (vditor.getCurrentMode() === 'sv') {
         vditor.insertValue(text, true)
+        return
       }
+      document.execCommand('insertText', false, text)
     },
 
     selectAll: () => {
@@ -181,22 +189,22 @@ export function createEditor(
         if (source) {
           source.focus()
           source.select()
-          return
         }
+        return
       }
       vditor.focus()
       const content = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
-      if (content) {
-        const selection = window.getSelection()
-        if (selection) {
-          const range = document.createRange()
-          range.selectNodeContents(content)
-          selection.removeAllRanges()
-          selection.addRange(range)
-        }
-      } else {
-        document.execCommand('selectAll')
+      if (!content) {
+        return
       }
+      const selection = window.getSelection()
+      if (!selection) {
+        return
+      }
+      const range = document.createRange()
+      range.selectNodeContents(content)
+      selection.removeAllRanges()
+      selection.addRange(range)
     },
 
     clickToolbar: (name: string) =>

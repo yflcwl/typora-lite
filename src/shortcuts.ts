@@ -111,12 +111,7 @@ export function shortcutToCommand(event: KeyInput): MenuCommand | null {
   }
 
   if (matches(false, true, true)) {
-    if (
-      code === 'Digit5' ||
-      event.key === '5' ||
-      event.key === '%' ||
-      event.key === 'Digit5'
-    ) {
+    if (code === 'Digit5' || event.key === '5' || event.key === '%') {
       return 'format.strike'
     }
     return null

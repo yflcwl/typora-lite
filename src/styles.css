@@ -14,7 +14,7 @@
   --content-heading: #0d0d0d;
   --content-border: #ececec;
   --content-code-bg: #f9f9f9;
-  --code-block-bg: #f9f9f9;
+  --code-block-bg: #eef1f5;
   --code-block-text: #0d0d0d;
   --code-block-muted: #6e6e6e;
   --content-quote: #6e6e6e;
@@ -489,6 +489,10 @@ html[data-theme='dark'] .tree-context-item[data-action='delete'] {
 #editor {
   position: absolute;
   inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Vditor 重渲染块级节点时避免滚动锚定把视图拉到别处 */
+  overflow-anchor: none;
 }
 
 .back-to-top {
@@ -583,6 +587,8 @@ html[data-theme='dark'] .back-to-top {
 
 /* Vditor overrides: Typora-like clean layout */
 #editor .vditor {
+  height: auto !important;
+  min-height: 100%;
   border: 0 !important;
   background-color: var(--editor-bg) !important;
   color: var(--text);
@@ -593,14 +599,18 @@ html[data-theme='dark'] .back-to-top {
 }
 
 #editor .vditor-content {
+  height: auto !important;
   background: var(--editor-bg) !important;
 }
 
 #editor .vditor-ir {
+  height: auto !important;
   background: var(--editor-bg) !important;
 }
 
 #editor .vditor-ir .vditor-reset {
+  height: auto !important;
+  overflow: visible !important;
   max-width: none;
   margin: 0;
   padding: 28px max(56px, calc((100% - 920px) / 2)) 140px !important;
@@ -653,7 +663,6 @@ html[data-theme='dark'] .back-to-top {
   margin-left: 0;
   padding-left: 1em;
   color: var(--content-quote);
-  border-left: 4px solid var(--content-border);
 }
 
 #editor .vditor-reset pre {
@@ -763,9 +772,12 @@ html[data-theme='dark'] .back-to-top {
 
 #editor > .typora-code-mirror-layer {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
   z-index: 5;
-  overflow: hidden;
+  overflow: visible;
   pointer-events: none;
 }
 
@@ -783,6 +795,55 @@ html[data-theme='dark'] .back-to-top {
 #editor > .typora-code-mirror-layer > pre.typora-code-mirror > code {
   color: var(--code-block-text);
   pointer-events: none;
+}
+
+.block-drag-handle {
+  position: absolute;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0.75;
+}
+
+.block-drag-handle:hover,
+.block-drag-handle.is-dragging {
+  background: var(--hover);
+  color: var(--text);
+  opacity: 1;
+}
+
+.block-drag-handle.is-dragging {
+  cursor: grabbing;
+}
+
+.block-drag-handle[hidden] {
+  display: none;
+}
+
+.block-dragging {
+  opacity: 0.42;
+}
+
+.block-drop-indicator {
+  position: absolute;
+  z-index: 24;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.block-drop-indicator[hidden] {
+  display: none;
 }
 
 /* Mermaid blocks show the rendered diagram until clicked for editing */
@@ -900,6 +961,14 @@ html[data-theme='dark'] .back-to-top {
 }
 
 /* Source code mode: full-width source, preview hidden */
+html.source-mode #editor {
+  overflow: hidden;
+}
+
+html.source-mode #editor .vditor {
+  height: 100% !important;
+}
+
 html.source-mode #editor .vditor-preview,
 html.source-mode #editor .vditor-resize {
   display: none !important;

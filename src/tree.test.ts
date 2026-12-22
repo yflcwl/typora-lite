@@ -97,6 +97,19 @@ describe('FileTree', () => {
     vi.useRealTimers()
   })
 
+  it('keeps_the_previous_root_when_a_new_root_fails_to_load', async () => {
+    const { rootEl, tree, onError } = setup()
+    await tree.setRoot(ROOT)
+    expect(rootEl.textContent).toContain('a.md')
+
+    const ok = await tree.setRoot('C:\\missing')
+
+    expect(ok).toBe(false)
+    expect(onError).toHaveBeenCalledWith('目录不存在')
+    expect(rootEl.textContent).toContain('a.md')
+    expect(rootEl.querySelector('.tree-file')?.getAttribute('data-path')).toBe('C:\\notes\\a.md')
+  })
+
   it('renders_root_entries_without_empty_hint', async () => {
     const { rootEl, tree, listDirectory } = setup()
 
