@@ -226,6 +226,141 @@ fn read_image_file(
     read_image_bytes(&document_path, &image_src).map(tauri::ipc::Response::new)
 }
 
+fn validate_entry_name(name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("名称不能为空".to_string());
+    }
+    if name == "." || name == ".." {
+        return Err("名称无效".to_string());
+    }
+    if name.chars().any(|character| {
+        character.is_control()
+            || matches!(
+                character,
+                '/' | '\\' | '<' | '>' | ':' | '"' | '|' | '?' | '*'
+            )
+    }) {
+        return Err("名称包含非法字符".to_string());
+    }
+    if name.ends_with(' ') || name.ends_with('.') {
+        return Err("名称不能以空格或点结尾".to_string());
+    }
+    Ok(())
+}
+
+fn rename_path_impl(source: &str, new_name: &str) -> Result<String, String> {
+    validate_entry_name(new_name)?;
+    let source_path = Path::new(source);
+    if !source_path.exists() {
+        return Err("源文件或目录不存在".to_string());
+    }
+    let current_name = source_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "无效的源路径".to_string())?;
+    let mut target_name = new_name.to_string();
+    if source_path.is_file()
+        && is_markdown_path(source_path)
+        && Path::new(&target_name).extension().is_none()
+    {
+        target_name.push_str(".md");
+    }
+    if target_name == current_name {
+        return Ok(source_path.to_string_lossy().into_owned());
+    }
+    let parent = source_path
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let target = parent.join(&target_name);
+    let same_ignoring_case =
+        target.to_string_lossy().to_lowercase() == source_path.to_string_lossy().to_lowercase();
+    if target.exists() && !same_ignoring_case {
+        return Err("目标已存在同名文件或目录".to_string());
+    }
+    fs::rename(source_path, &target).map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+fn move_path_impl(source: &str, target_dir: &str) -> Result<String, String> {
+    let source_path = Path::new(source);
+    if !source_path.exists() {
+        return Err("源文件或目录不存在".to_string());
+    }
+    let dir_path = Path::new(target_dir);
+    if !dir_path.is_dir() {
+        return Err("目标目录不存在".to_string());
+    }
+    let file_name = source_path
+        .file_name()
+        .ok_or_else(|| "无效的源路径".to_string())?;
+    let target = dir_path.join(file_name);
+    if target.to_string_lossy().to_lowercase() == source_path.to_string_lossy().to_lowercase() {
+        return Ok(source_path.to_string_lossy().into_owned());
+    }
+    if target.exists() {
+        return Err("目标目录已存在同名文件或目录".to_string());
+    }
+    if source_path.is_dir() {
+        let source_canonical = fs::canonicalize(source_path).map_err(|error| error.to_string())?;
+        let target_canonical = fs::canonicalize(dir_path).map_err(|error| error.to_string())?;
+        if target_canonical == source_canonical || target_canonical.starts_with(&source_canonical) {
+            return Err("不能将目录移动到自身或其子目录".to_string());
+        }
+    }
+    fs::rename(source_path, &target).map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+fn delete_path_impl(path: &str) -> Result<(), String> {
+    let target = Path::new(path);
+    if !target.exists() {
+        return Err("文件或目录不存在".to_string());
+    }
+    if target.parent().is_none() {
+        return Err("不能删除根目录".to_string());
+    }
+    if target.is_dir() {
+        fs::remove_dir_all(target).map_err(|error| error.to_string())
+    } else {
+        fs::remove_file(target).map_err(|error| error.to_string())
+    }
+}
+
+fn create_directory_impl(parent: &str, name: &str) -> Result<String, String> {
+    validate_entry_name(name)?;
+    let parent_path = Path::new(parent);
+    if !parent_path.is_dir() {
+        return Err("父目录不存在".to_string());
+    }
+    let target = parent_path.join(name);
+    if target.exists() {
+        return Err("目标位置已存在同名文件或目录".to_string());
+    }
+    fs::create_dir(&target).map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn rename_path(source: String, new_name: String) -> Result<String, String> {
+    rename_path_impl(&source, &new_name)
+}
+
+#[tauri::command]
+fn move_path(source: String, target_dir: String) -> Result<String, String> {
+    move_path_impl(&source, &target_dir)
+}
+
+#[tauri::command]
+fn delete_path(path: String) -> Result<(), String> {
+    delete_path_impl(&path)
+}
+
+#[tauri::command]
+fn create_directory(parent: String, name: String) -> Result<String, String> {
+    create_directory_impl(&parent, &name)
+}
+
 #[tauri::command]
 fn list_directory(path: String) -> Result<Vec<DirEntry>, String> {
     let mut entries = Vec::new();
@@ -265,6 +400,10 @@ pub fn run() {
             read_markdown_file,
             write_markdown_file,
             list_directory,
+            rename_path,
+            move_path,
+            delete_path,
+            create_directory,
             get_startup_file,
             save_image,
             read_image_file
@@ -505,5 +644,154 @@ mod tests {
     #[test]
     fn decodes_percent_encoded_headers() {
         assert_eq!(percent_decode("a%20b%E4%B8%AD"), "a b中");
+    }
+
+    #[test]
+    fn renames_file_and_directory() {
+        let dir = tempdir().unwrap();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "x").unwrap();
+        let renamed = rename_path_impl(note.to_string_lossy().as_ref(), "renamed.md").unwrap();
+        assert_eq!(Path::new(&renamed).file_name().unwrap(), "renamed.md");
+        assert!(dir.path().join("renamed.md").is_file());
+        assert!(!note.exists());
+
+        let folder = dir.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        let renamed_dir = rename_path_impl(folder.to_string_lossy().as_ref(), "folder2").unwrap();
+        assert_eq!(Path::new(&renamed_dir).file_name().unwrap(), "folder2");
+        assert!(dir.path().join("folder2").is_dir());
+    }
+
+    #[test]
+    fn rename_appends_markdown_extension_and_allows_case_only_rename() {
+        let dir = tempdir().unwrap();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "x").unwrap();
+        let renamed = rename_path_impl(note.to_string_lossy().as_ref(), "renamed").unwrap();
+        assert_eq!(Path::new(&renamed).file_name().unwrap(), "renamed.md");
+        let cased = rename_path_impl(renamed.as_str(), "Renamed").unwrap();
+        assert_eq!(Path::new(&cased).file_name().unwrap(), "Renamed.md");
+    }
+
+    #[test]
+    fn rename_rejects_invalid_names_conflicts_and_missing_source() {
+        let dir = tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        let b = dir.path().join("b.md");
+        fs::write(&a, "").unwrap();
+        fs::write(&b, "").unwrap();
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "b.md").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "x/y.md").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "bad:name.md").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "trailing.").is_err());
+        assert!(rename_path_impl(a.to_string_lossy().as_ref(), "..").is_err());
+        let missing = dir.path().join("missing.md");
+        assert!(rename_path_impl(missing.to_string_lossy().as_ref(), "c.md").is_err());
+    }
+
+    #[test]
+    fn moves_file_and_directory_into_target_directory() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("target");
+        fs::create_dir(&target).unwrap();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "x").unwrap();
+        let moved = move_path_impl(
+            note.to_string_lossy().as_ref(),
+            target.to_string_lossy().as_ref(),
+        )
+        .unwrap();
+        assert!(target.join("note.md").is_file());
+        assert_eq!(Path::new(&moved), target.join("note.md"));
+
+        let folder = dir.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        let moved_dir = move_path_impl(
+            folder.to_string_lossy().as_ref(),
+            target.to_string_lossy().as_ref(),
+        )
+        .unwrap();
+        assert!(target.join("folder").is_dir());
+        assert_eq!(Path::new(&moved_dir), target.join("folder"));
+    }
+
+    #[test]
+    fn move_rejects_conflicts_self_descendant_and_missing_target() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("target");
+        fs::create_dir(&target).unwrap();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "").unwrap();
+        fs::write(target.join("note.md"), "").unwrap();
+        assert!(move_path_impl(
+            note.to_string_lossy().as_ref(),
+            target.to_string_lossy().as_ref()
+        )
+        .is_err());
+
+        let folder = dir.path().join("folder");
+        let child = folder.join("child");
+        fs::create_dir_all(&child).unwrap();
+        assert!(move_path_impl(
+            folder.to_string_lossy().as_ref(),
+            child.to_string_lossy().as_ref()
+        )
+        .is_err());
+        assert!(move_path_impl(
+            folder.to_string_lossy().as_ref(),
+            folder.to_string_lossy().as_ref()
+        )
+        .is_err());
+        let missing = dir.path().join("missing");
+        assert!(move_path_impl(
+            note.to_string_lossy().as_ref(),
+            missing.to_string_lossy().as_ref()
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn creates_directory_and_rejects_conflicts_invalid_names() {
+        let dir = tempdir().unwrap();
+        let created =
+            create_directory_impl(dir.path().to_string_lossy().as_ref(), "新建目录").unwrap();
+        assert!(dir.path().join("新建目录").is_dir());
+        assert_eq!(Path::new(&created), dir.path().join("新建目录"));
+        assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "新建目录").is_err());
+        assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "").is_err());
+        assert!(create_directory_impl(dir.path().to_string_lossy().as_ref(), "a/b").is_err());
+        let missing = dir.path().join("missing");
+        assert!(create_directory_impl(missing.to_string_lossy().as_ref(), "x").is_err());
+    }
+
+    #[test]
+    fn deletes_file_and_directory_recursively() {
+        let dir = tempdir().unwrap();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "").unwrap();
+        delete_path_impl(note.to_string_lossy().as_ref()).unwrap();
+        assert!(!note.exists());
+
+        let folder = dir.path().join("folder");
+        fs::create_dir_all(folder.join("nested")).unwrap();
+        fs::write(folder.join("nested").join("a.md"), "").unwrap();
+        delete_path_impl(folder.to_string_lossy().as_ref()).unwrap();
+        assert!(!folder.exists());
+
+        let missing = dir.path().join("missing");
+        assert!(delete_path_impl(missing.to_string_lossy().as_ref()).is_err());
+    }
+
+    #[test]
+    fn rejects_deleting_filesystem_root() {
+        let root = std::env::current_dir()
+            .unwrap()
+            .ancestors()
+            .last()
+            .unwrap()
+            .to_path_buf();
+        assert!(delete_path_impl(root.to_string_lossy().as_ref()).is_err());
     }
 }
