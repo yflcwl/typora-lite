@@ -521,6 +521,35 @@ describe('handleTablePaste', () => {
     handle.dispose()
   })
 
+  it('preserves_table_horizontal_scroll_across_vditor_rerender', async () => {
+    const { container, reset, table } = mount()
+    const handle = setupTableSupport(pasteOptions(container).options)
+    table.scrollLeft = 120
+    table.dispatchEvent(new Event('scroll'))
+
+    const replacement = table.cloneNode(true) as HTMLTableElement
+    table.replaceWith(replacement)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(replacement.scrollLeft).toBe(120)
+
+    replacement.scrollLeft = 200
+    replacement.dispatchEvent(new Event('scroll'))
+    const second = replacement.cloneNode(true) as HTMLTableElement
+    replacement.replaceWith(second)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(second.scrollLeft).toBe(200)
+
+    handle.dispose()
+    second.scrollLeft = 260
+    second.dispatchEvent(new Event('scroll'))
+    const third = second.cloneNode(true) as HTMLTableElement
+    second.replaceWith(third)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(third.scrollLeft).toBe(0)
+    expect(reset.querySelector('table')).toBe(third)
+  })
+
   it('setupTableSupport_intercepts_table_paste_event_in_capture_phase', () => {
     const { container, reset } = mount('<p>abc</p>')
     selectNode(reset.querySelector('p')?.firstChild as Text, 0)

@@ -372,7 +372,64 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
   })
   container.appendChild(toolbar)
 
+  const tableScrollPositions = new WeakMap<HTMLTableElement, number>()
+
+  const rememberTableScroll = (event: Event): void => {
+    const target = event.target
+    if (target instanceof HTMLTableElement && target.getAttribute('data-type') === 'table') {
+      tableScrollPositions.set(target, target.scrollLeft)
+    }
+  }
+
+  const collectVisibleTables = (nodes: NodeList): HTMLTableElement[] => {
+    const tables: HTMLTableElement[] = []
+    for (const node of Array.from(nodes)) {
+      if (!(node instanceof Element)) {
+        continue
+      }
+      if (node instanceof HTMLTableElement && node.getAttribute('data-type') === 'table') {
+        tables.push(node)
+      }
+      node
+        .querySelectorAll<HTMLTableElement>('table[data-type="table"]')
+        .forEach((table) => tables.push(table))
+    }
+    return tables
+  }
+
+  let scrollObserver: MutationObserver | null = null
+  const observedRoot = resetElement() ?? container
+  if (typeof MutationObserver !== 'undefined') {
+    scrollObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.addedNodes.length === 0) {
+          continue
+        }
+        const removedTables = collectVisibleTables(record.removedNodes)
+        const addedTables = collectVisibleTables(record.addedNodes)
+        const count = Math.min(removedTables.length, addedTables.length)
+        for (let index = 0; index < count; index += 1) {
+          const previous = removedTables[index]
+          const next = addedTables[index]
+          const savedScrollLeft = tableScrollPositions.get(previous)
+          if (savedScrollLeft === undefined) {
+            continue
+          }
+          tableScrollPositions.set(next, savedScrollLeft)
+          if (next.scrollLeft !== savedScrollLeft) {
+            next.scrollLeft = savedScrollLeft
+          }
+        }
+      }
+    })
+    scrollObserver.observe(observedRoot, { childList: true, subtree: true })
+  }
+
   const onSelectionChange = (): void => updateToolbar()
+  const onScroll = (event: Event): void => {
+    rememberTableScroll(event)
+    updateToolbar()
+  }
   const onPaste = (event: ClipboardEvent): void => {
     const reset = resetElement()
     if (reset) {
@@ -383,7 +440,7 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
   doc.addEventListener('selectionchange', onSelectionChange)
   doc.addEventListener('keyup', onSelectionChange)
   doc.addEventListener('mouseup', onSelectionChange)
-  container.addEventListener('scroll', onSelectionChange, true)
+  container.addEventListener('scroll', onScroll, true)
   container.addEventListener('input', onSelectionChange)
   container.addEventListener('paste', onPaste, true)
   window.addEventListener('resize', onSelectionChange)
@@ -462,10 +519,12 @@ export function setupTableSupport(options: TableSupportOptions): TableSupportHan
     },
 
     dispose: (): void => {
+      scrollObserver?.disconnect()
+      scrollObserver = null
       doc.removeEventListener('selectionchange', onSelectionChange)
       doc.removeEventListener('keyup', onSelectionChange)
       doc.removeEventListener('mouseup', onSelectionChange)
-      container.removeEventListener('scroll', onSelectionChange, true)
+      container.removeEventListener('scroll', onScroll, true)
       container.removeEventListener('input', onSelectionChange)
       container.removeEventListener('paste', onPaste, true)
       window.removeEventListener('resize', onSelectionChange)
