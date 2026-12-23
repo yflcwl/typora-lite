@@ -346,6 +346,59 @@ describe('ir block editing', () => {
     expect(onInput).toHaveBeenCalledTimes(1)
   })
 
+  it('outdents every selected line in a code block on shift+tab', () => {
+    const { reset, code, onInput } = mountCodeBlock(
+      '    first\n      second\nthird',
+    )
+    const selectedText = '    first\n      second'
+    selectRange(code.firstChild as Text, 0, selectedText.length)
+
+    const event = pressKey(reset, 'Tab', { shiftKey: true })
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('first\n  second\nthird')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(0)
+    expect(selection.focusNode).toBe(code.firstChild)
+    expect(selection.focusOffset).toBe('first\n  second'.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('outdents the first line of a code block inside a list item on collapsed shift+tab', () => {
+    const { reset, onInput } = mountIr(
+      '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1.">' +
+        '<p data-block="0">步骤</p>' +
+        '<div class="vditor-ir__node" data-type="code-block">' +
+        '<pre class="vditor-ir__marker--pre"><code>    // comment\nline2</code></pre>' +
+        '</div></li></ol>',
+    )
+    const code = reset.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+    setCaret(code.firstChild as Text, 0)
+
+    const event = pressKey(reset, 'Tab', { shiftKey: true })
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('// comment\nline2')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(0)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps unindented code lines unchanged on shift+tab', () => {
+    const { reset, code, onInput } = mountCodeBlock('first\nsecond')
+    selectRange(code.firstChild as Text, 0, 'first\nsecond'.length)
+
+    const event = pressKey(reset, 'Tab', { shiftKey: true })
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('first\nsecond')
+    expect(onInput).not.toHaveBeenCalled()
+  })
+
   it('removes an empty top-level list item on backspace and moves caret to the next item', () => {
     const { reset, onInput } = mountIr(
       '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1."></li><li data-marker="2.">JVM 层</li><li data-marker="3.">硬件层</li></ol>',

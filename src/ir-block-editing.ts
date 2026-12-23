@@ -332,6 +332,17 @@ function setCodeSelection(
   selection.addRange(range)
 }
 
+function selectedLineStarts(text: string, start: number, end: number): number[] {
+  const firstLineStart = text.lastIndexOf('\n', start - 1) + 1
+  const lineStarts = [firstLineStart]
+  let newline = text.indexOf('\n', firstLineStart)
+  while (newline !== -1 && newline + 1 < end) {
+    lineStarts.push(newline + 1)
+    newline = text.indexOf('\n', newline + 1)
+  }
+  return lineStarts
+}
+
 function indentCodeBlockSelection(
   code: HTMLElement,
   start: number,
@@ -346,13 +357,7 @@ function indentCodeBlockSelection(
       end: end + TAB_INDENT.length,
     }
   }
-  const firstLineStart = text.lastIndexOf('\n', start - 1) + 1
-  const lineStarts = [firstLineStart]
-  let newline = text.indexOf('\n', firstLineStart)
-  while (newline !== -1 && newline + 1 < end) {
-    lineStarts.push(newline + 1)
-    newline = text.indexOf('\n', newline + 1)
-  }
+  const lineStarts = selectedLineStarts(text, start, end)
   let nextText = text
   for (let index = lineStarts.length - 1; index >= 0; index -= 1) {
     const offset = lineStarts[index]
@@ -365,7 +370,57 @@ function indentCodeBlockSelection(
   }
 }
 
-function handleCodeBlockTabSelection(
+function outdentLeadingLength(text: string, lineStart: number): number {
+  if (text[lineStart] === '\t') {
+    return 1
+  }
+  let count = 0
+  while (count < TAB_INDENT.length && text[lineStart + count] === ' ') {
+    count += 1
+  }
+  return count
+}
+
+function outdentCodeBlockSelection(
+  code: HTMLElement,
+  start: number,
+  end: number,
+): { start: number; end: number; changed: boolean } {
+  const text = code.textContent ?? ''
+  const lineStarts = selectedLineStarts(text, start, end)
+  const changes = lineStarts.map((lineStart) => ({
+    start: lineStart,
+    remove: outdentLeadingLength(text, lineStart),
+  }))
+  if (!changes.some((change) => change.remove > 0)) {
+    return { start, end, changed: false }
+  }
+  let nextText = ''
+  let cursor = 0
+  for (const change of changes) {
+    nextText += text.slice(cursor, change.start)
+    cursor = change.start + change.remove
+  }
+  nextText += text.slice(cursor)
+  code.textContent = nextText
+  const mapOffset = (position: number): number => {
+    let removed = 0
+    for (const change of changes) {
+      if (change.start >= position) {
+        break
+      }
+      removed += Math.min(change.remove, position - change.start)
+    }
+    return position - removed
+  }
+  return {
+    start: mapOffset(start),
+    end: mapOffset(end),
+    changed: true,
+  }
+}
+
+function handleCodeBlockTab(
   reset: HTMLElement,
   event: KeyboardEvent,
 ): boolean {
@@ -374,7 +429,6 @@ function handleCodeBlockTabSelection(
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||
-    event.shiftKey ||
     event.isComposing
   ) {
     return false
@@ -396,7 +450,18 @@ function handleCodeBlockTabSelection(
   }
   const start = textOffsetInCode(code, range.startContainer, range.startOffset)
   const end = textOffsetInCode(code, range.endContainer, range.endOffset)
-  const offsets = indentCodeBlockSelection(code, start, end)
+  let offsets: { start: number; end: number } | null
+  if (event.shiftKey) {
+    const result = outdentCodeBlockSelection(code, start, end)
+    if (!result.changed) {
+      event.preventDefault()
+      event.stopPropagation()
+      return true
+    }
+    offsets = result
+  } else {
+    offsets = indentCodeBlockSelection(code, start, end)
+  }
   if (!offsets) {
     return false
   }
@@ -406,8 +471,7 @@ function handleCodeBlockTabSelection(
   reset.dispatchEvent(
     new InputEvent('input', {
       bubbles: true,
-      inputType: 'insertText',
-      data: TAB_INDENT,
+      inputType: event.shiftKey ? 'deleteContentBackward' : 'insertText',
     }),
   )
   const current = reset.ownerDocument.getSelection()
@@ -435,7 +499,7 @@ function finish(reset: HTMLElement, event: KeyboardEvent): boolean {
 
 export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): boolean {
   prepareListItemTabSelection(reset, event)
-  if (handleCodeBlockTabSelection(reset, event)) {
+  if (handleCodeBlockTab(reset, event)) {
     return true
   }
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
