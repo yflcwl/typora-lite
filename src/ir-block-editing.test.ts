@@ -388,6 +388,65 @@ describe('ir block editing', () => {
     expect(onInput).toHaveBeenCalledTimes(1)
   })
 
+  it('removes an empty paragraph after a list ending with a code block on backspace', () => {
+    const { reset, onInput } = mountIr(
+      '<ol start="3" data-marker="3." data-block="0"><li data-marker="3.">' +
+        '<p data-block="0">修饰代码块</p>' +
+        '<div class="vditor-ir__node" data-type="code-block">' +
+        '<pre class="vditor-ir__marker--pre"><code>synchronized(this) {\n    //业务代码\n}\n</code></pre>' +
+        '</div></li></ol>' +
+        '<p data-block="0"><br></p>' +
+        '<h2 data-block="0" class="vditor-ir__node" data-marker="#">' +
+        '<span class="vditor-ir__marker vditor-ir__marker--heading" data-type="heading-marker">## </span>实例锁</h2>',
+    )
+    const empty = reset.querySelector(':scope > p') as HTMLElement
+    const code = reset.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+    setCaret(empty, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelector(':scope > p')).toBeNull()
+    expect(reset.children.length).toBe(2)
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(
+      (code.textContent ?? '').length - 1,
+    )
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes an empty paragraph after a code block inside a list item on backspace', () => {
+    const { reset, onInput } = mountIr(
+      '<ol start="3" data-marker="3." data-block="0"><li data-marker="3.">' +
+        '<p data-block="0">修饰代码块</p>' +
+        '<div class="vditor-ir__node" data-type="code-block">' +
+        '<pre class="vditor-ir__marker--pre"><code>synchronized(this) {\n    //业务代码\n}\n</code></pre>' +
+        '</div>' +
+        '<p data-block="0"></p>' +
+        '</li></ol>',
+    )
+    const item = reset.querySelector('li') as HTMLElement
+    const empty = item.querySelector(':scope > p:last-child') as HTMLElement
+    const code = reset.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+    setCaret(empty, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(item.querySelector(':scope > p:last-child')).toBeNull()
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(
+      (code.textContent ?? '').length - 1,
+    )
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps unindented code lines unchanged on shift+tab', () => {
     const { reset, code, onInput } = mountCodeBlock('first\nsecond')
     selectRange(code.firstChild as Text, 0, 'first\nsecond'.length)

@@ -151,15 +151,7 @@ function placeCaretInsideLastListItem(reset: HTMLElement, list: HTMLElement): vo
     placeCaret(reset, list, false)
     return
   }
-  const range = reset.ownerDocument.createRange()
-  range.selectNodeContents(last)
-  range.collapse(false)
-  const selection = reset.ownerDocument.getSelection()
-  if (!selection) {
-    return
-  }
-  selection.removeAllRanges()
-  selection.addRange(range)
+  placeCaret(reset, last, true)
 }
 
 function placeCaretInsideFirstListItem(reset: HTMLElement, list: HTMLElement): void {
@@ -203,18 +195,56 @@ function isCaretAtBlockStart(block: HTMLElement, range: Range): boolean {
   return (fragment.textContent ?? '').replace(EMPTY_TEXT_PATTERN, '') === ''
 }
 
+function codeBlockContentForCaret(
+  block: HTMLElement,
+  atEnd: boolean,
+): HTMLElement | null {
+  const candidate = block.matches('[data-type="code-block"]')
+    ? block
+    : atEnd
+      ? block.lastElementChild
+      : block.firstElementChild
+  if (
+    !(candidate instanceof HTMLElement) ||
+    !candidate.matches('[data-type="code-block"]')
+  ) {
+    return null
+  }
+  return candidate.querySelector<HTMLElement>(
+    'pre.vditor-ir__marker--pre > code',
+  )
+}
+
 function placeCaret(reset: HTMLElement, block: HTMLElement, atEnd: boolean): void {
   const range = reset.ownerDocument.createRange()
-  const marker = atEnd ? null : block.querySelector(`:scope > ${HEADING_MARKER_SELECTOR}`)
-  if (marker?.firstChild instanceof Text) {
-    range.setStart(marker.firstChild, 0)
-    range.collapse(true)
-  } else if (atEnd) {
-    range.selectNodeContents(block)
-    range.collapse(false)
+  const code = codeBlockContentForCaret(block, atEnd)
+  if (code) {
+    const text = code.firstChild
+    if (text && text.nodeType === Node.TEXT_NODE) {
+      const value = text.textContent ?? ''
+      const offset = atEnd
+        ? value.endsWith('\n')
+          ? Math.max(0, value.length - 1)
+          : value.length
+        : 0
+      range.setStart(text, offset)
+      range.collapse(true)
+    } else {
+      range.selectNodeContents(code)
+      range.collapse(atEnd)
+    }
   } else {
-    range.setStart(block, 0)
-    range.collapse(true)
+    const marker = atEnd ? null : block.querySelector(`:scope > ${HEADING_MARKER_SELECTOR}`)
+    if (marker?.firstChild instanceof Text) {
+      range.setStart(marker.firstChild, 0)
+      range.collapse(true)
+    } else if (atEnd) {
+      range.selectNodeContents(block)
+      range.collapse(false)
+    } else {
+      range.setStart(block, 0)
+      range.collapse(true)
+    }
   }
   const selection = reset.ownerDocument.getSelection()
   if (!selection) {
