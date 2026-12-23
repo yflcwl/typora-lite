@@ -118,6 +118,13 @@ describe('editor image helpers', () => {
     expect(fake.inserted).toEqual(['xx'])
   })
 
+  it('configures_vditor_tab_indentation', async () => {
+    const { handle } = mountEditor()
+    await handle.ready
+    const fake = FakeVditor.last as FakeVditor
+    expect(fake.options.tab).toBe('    ')
+  })
+
   it('configures_vditor_upload_handler_to_delegate_image_files', async () => {
     const onUploadImages = vi.fn().mockResolvedValue(undefined)
     const { handle } = mountEditor({ onInput: vi.fn(), onUploadImages })

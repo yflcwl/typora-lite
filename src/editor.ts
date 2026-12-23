@@ -75,6 +75,7 @@ export function createEditor(
     width: '100%',
     value: '',
     placeholder: '',
+    tab: '    ',
     undoDelay: 200,
     cache: { enable: false },
     counter: { enable: false },
