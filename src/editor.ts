@@ -33,6 +33,26 @@ function isDark(theme: EditorTheme): boolean {
   return theme === 'dark'
 }
 
+function codeBlockContentAtSelection(
+  reset: HTMLElement,
+  selection: Selection,
+): HTMLElement | null {
+  if (selection.rangeCount === 0) {
+    return null
+  }
+  const node = selection.getRangeAt(0).startContainer
+  const element = node instanceof Element ? node : node.parentElement
+  const block = element?.closest<HTMLElement>(
+    '.vditor-ir__node[data-type="code-block"]',
+  )
+  if (!block || !reset.contains(block)) {
+    return null
+  }
+  return block.querySelector<HTMLElement>(
+    'pre.vditor-ir__marker--pre > code',
+  )
+}
+
 export function createEditor(
   container: HTMLElement,
   theme: EditorTheme,
@@ -192,7 +212,6 @@ export function createEditor(
         }
         return
       }
-      vditor.focus()
       const content = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
       if (!content) {
         return
@@ -201,8 +220,10 @@ export function createEditor(
       if (!selection) {
         return
       }
+      const codeContent = codeBlockContentAtSelection(content, selection)
+      vditor.focus()
       const range = document.createRange()
-      range.selectNodeContents(content)
+      range.selectNodeContents(codeContent ?? content)
       selection.removeAllRanges()
       selection.addRange(range)
     },

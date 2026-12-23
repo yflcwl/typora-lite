@@ -150,6 +150,63 @@ describe('editor image helpers', () => {
     expect(fake.insertedValues).toEqual(['source mode'])
   })
 
+  it('selects_only_code_block_content_when_selection_is_inside_it', async () => {
+    const { container, handle } = mountEditor()
+    await handle.ready
+    const reset = container.querySelector('.vditor-reset') as HTMLElement
+    reset.innerHTML =
+      '<p>before</p>' +
+      '<div class="vditor-ir__node" data-type="code-block">' +
+      '<span class="vditor-ir__marker--info">java</span>' +
+      '<pre class="vditor-ir__marker--pre"><code>int a = 1;\nint b = 2;\n</code></pre>' +
+      '</div>' +
+      '<p>after</p>'
+    const code = reset.querySelector('code') as HTMLElement
+    const text = code.firstChild as Text
+    const caret = document.createRange()
+    caret.setStart(text, 3)
+    caret.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(caret)
+
+    handle.selectAll()
+
+    expect(selection.rangeCount).toBe(1)
+    expect(selection.toString()).toBe('int a = 1;\nint b = 2;\n')
+    const range = selection.getRangeAt(0)
+    expect(range.startContainer).toBe(code)
+    expect(range.startOffset).toBe(0)
+    expect(range.endContainer).toBe(code)
+    expect(range.endOffset).toBe(1)
+  })
+
+  it('selects_whole_document_when_selection_is_outside_code_blocks', async () => {
+    const { container, handle } = mountEditor()
+    await handle.ready
+    const reset = container.querySelector('.vditor-reset') as HTMLElement
+    reset.innerHTML =
+      '<p id="before">before</p>' +
+      '<div class="vditor-ir__node" data-type="code-block">' +
+      '<pre class="vditor-ir__marker--pre"><code>int a = 1;</code></pre>' +
+      '</div>'
+    const before = reset.querySelector('#before') as HTMLElement
+    const caret = document.createRange()
+    caret.setStart(before.firstChild as Text, 1)
+    caret.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(caret)
+
+    handle.selectAll()
+
+    const range = selection.getRangeAt(0)
+    expect(range.startContainer).toBe(reset)
+    expect(range.startOffset).toBe(0)
+    expect(range.endContainer).toBe(reset)
+    expect(range.endOffset).toBe(reset.childNodes.length)
+  })
+
   it('returns_empty_snapshot_before_ready', () => {
     document.body.innerHTML = '<div id="editor"></div>'
     const container = document.getElementById('editor') as HTMLElement

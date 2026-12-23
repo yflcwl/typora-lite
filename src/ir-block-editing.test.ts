@@ -214,7 +214,94 @@ describe('ir block editing', () => {
     expect((window.getSelection() as Selection).anchorNode).toBe(children[1])
   })
 
-  it('hides the marker on a sole nested empty list item and keeps it indented on backspace', () => {
+  it('moves tab caret from an empty loose list paragraph to the list item start', () => {
+    const { reset } = mountIr(
+      '<ol data-marker="2." data-block="0"><li data-marker="2."><p data-block="0">硬件层</p></li><li data-marker="3."><p data-block="0"></p></li></ol>',
+    )
+    const item = reset.querySelector('ol > li:last-child') as HTMLElement
+    const paragraph = item.querySelector('p') as HTMLElement
+    setCaret(paragraph, 0)
+
+    const event = pressKey(reset, 'Tab')
+
+    expect(event.defaultPrevented).toBe(false)
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(item)
+    expect(selection.anchorOffset).toBe(0)
+  })
+
+  it('keeps the text caret for tab at the start of a normal loose list paragraph', () => {
+    const { reset } = mountIr(
+      '<ol data-marker="1." data-block="0"><li data-marker="1."><p data-block="0">JVM 层</p></li><li data-marker="2."><p data-block="0">硬件层</p></li></ol>',
+    )
+    const text = reset.querySelectorAll('ol > li p')[1].firstChild as Text
+    setCaret(text, 0)
+
+    pressKey(reset, 'Tab')
+
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(text)
+    expect(selection.anchorOffset).toBe(0)
+  })
+
+  it('removes an empty top-level list item on backspace and moves caret to the next item', () => {
+    const { reset, onInput } = mountIr(
+      '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1."></li><li data-marker="2.">JVM 层</li><li data-marker="3.">硬件层</li></ol>',
+    )
+    setCaret(reset.querySelector('ol > li') as HTMLElement, 0)
+
+    const event = pressKey(reset, 'Backspace')
+
+    expect(event.defaultPrevented).toBe(true)
+    const items = reset.querySelectorAll('ol > li')
+    expect(items.length).toBe(2)
+    expect(items[0].textContent).toBe('JVM 层')
+    expect(items[1].textContent).toBe('硬件层')
+    const selection = window.getSelection() as Selection
+    expect(items[0].contains(selection.anchorNode)).toBe(true)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes an empty paragraph before a non-empty list on backspace or delete', () => {
+    for (const key of ['Backspace', 'Delete']) {
+      document.body.innerHTML = ''
+      const { reset, onInput } = mountIr(
+        '<p data-block="0"><br></p><ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1.">JVM 层</li><li data-marker="2.">硬件层</li></ol>',
+      )
+      setCaret(reset.querySelector('p') as HTMLElement, 0)
+
+      const event = pressKey(reset, key)
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(reset.querySelector('p')).toBeNull()
+      const items = reset.querySelectorAll('ol > li')
+      expect(items.length).toBe(2)
+      expect(items[0].textContent).toBe('JVM 层')
+      expect(items[1].textContent).toBe('硬件层')
+      const selection = window.getSelection() as Selection
+      expect(items[0].contains(selection.anchorNode)).toBe(true)
+      expect(onInput).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('removes an empty continuation paragraph inside a list item with delete', () => {
+    const { reset, onInput } = mountIr(
+      '<ol data-marker="1." data-block="0"><li data-marker="1."><p data-block="0">JVM 层</p><p data-block="0"><br></p></li><li data-marker="2."><p data-block="0">硬件层</p></li></ol>',
+    )
+    const paragraphs = reset.querySelectorAll('ol > li:first-child > p')
+    setCaret(paragraphs[1], 0)
+
+    const event = pressKey(reset, 'Delete')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(reset.querySelectorAll('ol > li:first-child > p').length).toBe(1)
+    expect(reset.querySelector('ol > li:first-child')?.textContent).toBe('JVM 层')
+    const selection = window.getSelection() as Selection
+    expect(paragraphs[0].contains(selection.anchorNode)).toBe(true)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('converts a sole nested empty list item into an unnumbered paragraph on backspace', () => {
     const { reset, onInput } = mountIr(
       '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">硬件层<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-"></li></ul></li></ul>',
     )
@@ -224,35 +311,22 @@ describe('ir block editing', () => {
     const event = pressKey(reset, 'Backspace')
 
     expect(event.defaultPrevented).toBe(true)
-    expect(reset.querySelector('ul ul')).not.toBeNull()
-    expect(nestedItem.getAttribute('data-list-marker-hidden')).toBe('true')
-    expect(reset.querySelector('p')).toBeNull()
-    const selection = window.getSelection() as Selection
-    expect(selection.anchorNode).toBe(nestedItem)
-    expect(selection.anchorOffset).toBe(0)
-    expect(onInput).not.toHaveBeenCalled()
-  })
-
-  it('removes a hidden nested empty list item on a second backspace', () => {
-    const { reset, onInput } = mountIr(
-      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">硬件层<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-" data-list-marker-hidden="true"></li></ul></li></ul>',
-    )
-    setCaret(reset.querySelector('ul ul li') as HTMLElement, 0)
-
-    const event = pressKey(reset, 'Backspace')
-
-    expect(event.defaultPrevented).toBe(true)
     expect(reset.querySelector('ul ul')).toBeNull()
-    const outerItem = reset.querySelector('ul > li') as HTMLElement
+    const list = reset.querySelector('ul') as HTMLElement
+    expect(list.hasAttribute('data-tight')).toBe(false)
+    const outerItem = list.querySelector(':scope > li') as HTMLElement
+    const paragraphs = outerItem.querySelectorAll(':scope > p')
+    expect(paragraphs.length).toBe(2)
+    expect(paragraphs[0].textContent).toBe('硬件层')
     expect(reset.querySelectorAll('li').length).toBe(1)
     const selection = window.getSelection() as Selection
-    expect(selection.anchorNode).toBe(outerItem)
-    expect(selection.anchorOffset).toBe(outerItem.childNodes.length)
+    expect(selection.anchorNode).toBe(paragraphs[1])
+    expect(selection.anchorOffset).toBe(0)
     expect(onInput).toHaveBeenCalledTimes(1)
     expect((onInput.mock.calls[0][0] as InputEvent).inputType).toBe('deleteContentBackward')
   })
 
-  it('hides a nested empty list item with siblings, then removes it on second backspace', () => {
+  it('turns a nested empty list item with siblings into a paragraph and removes it on second backspace', () => {
     const { reset, onInput } = mountIr(
       '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">甲<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">子项</li><li data-marker="-"></li></ul></li></ul>',
     )
@@ -260,19 +334,23 @@ describe('ir block editing', () => {
 
     const first = pressKey(reset, 'Backspace')
     expect(first.defaultPrevented).toBe(true)
-    expect(reset.querySelectorAll('li').length).toBe(3)
-    expect(reset.querySelector('ul ul li:last-child')?.getAttribute('data-list-marker-hidden')).toBe('true')
-    expect(onInput).not.toHaveBeenCalled()
+    expect(reset.querySelectorAll('li').length).toBe(2)
+    expect(reset.querySelector('ul ul')).not.toBeNull()
+    const outerItem = reset.querySelector('ul > li') as HTMLElement
+    const paragraphs = outerItem.querySelectorAll(':scope > p')
+    expect(paragraphs.length).toBe(2)
+    expect(paragraphs[0].textContent).toBe('甲')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(paragraphs[1])
+    expect(onInput).toHaveBeenCalledTimes(1)
 
     const second = pressKey(reset, 'Backspace')
     expect(second.defaultPrevented).toBe(true)
     expect(reset.querySelectorAll('li').length).toBe(2)
-    expect(reset.querySelector('ul ul')).not.toBeNull()
     const previous = reset.querySelector('ul ul li') as HTMLElement
-    const selection = window.getSelection() as Selection
-    expect(selection.anchorNode).toBe(previous)
-    expect(selection.anchorOffset).toBe(previous.childNodes.length)
-    expect(onInput).toHaveBeenCalledTimes(1)
+    const selectionAfter = window.getSelection() as Selection
+    expect(previous.contains(selectionAfter.anchorNode)).toBe(true)
+    expect(onInput).toHaveBeenCalledTimes(2)
   })
 
   it('exits a last nested empty list item into a paragraph on enter', () => {
