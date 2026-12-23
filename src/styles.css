@@ -587,6 +587,7 @@ html[data-theme='dark'] .back-to-top {
 
 /* Vditor overrides: Typora-like clean layout */
 #editor .vditor {
+  --ir-heading-color: var(--content-heading);
   height: auto !important;
   min-height: 100%;
   border: 0 !important;
