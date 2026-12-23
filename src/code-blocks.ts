@@ -24,6 +24,10 @@ interface LanguageOption {
   aliases: string[]
 }
 
+export interface CodeBlockOptions {
+  copyText?: (text: string) => Promise<void> | void
+}
+
 interface MirrorEntry {
   mirror: HTMLPreElement
   code: HTMLElement
@@ -133,11 +137,18 @@ function infoFromSelection(): HTMLElement | null {
   return closestLanguageInfo(selection.anchorNode)
 }
 
-export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
+export function setupCodeBlockEnhancements(
+  container: HTMLElement,
+  options: CodeBlockOptions = {},
+): () => void {
   const layer = document.createElement('div')
   layer.className = LAYER_CLASS
   layer.setAttribute('aria-hidden', 'true')
   container.appendChild(layer)
+
+  const actionLayer = document.createElement('div')
+  actionLayer.className = 'typora-code-action-layer'
+  container.appendChild(actionLayer)
 
   const languageOptions = buildLanguageOptions()
   const dropdown = document.createElement('div')
@@ -147,6 +158,8 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
   document.body.appendChild(dropdown)
 
   const mirrors = new Map<HTMLElement, MirrorEntry>()
+  const copyButtons = new Map<HTMLElement, HTMLButtonElement>()
+  const copyTimers = new Map<HTMLButtonElement, number>()
   const mermaidRequested = new WeakSet<Element>()
   let scheduled = false
   let frame = 0
@@ -363,6 +376,86 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
     }
   }
 
+  const resetCopyButton = (button: HTMLButtonElement): void => {
+    const label = button.querySelector<HTMLElement>('.code-copy-label')
+    if (label) {
+      label.textContent = '复制'
+    }
+    button.classList.remove('is-copied')
+    button.setAttribute('aria-label', '复制代码')
+    button.title = '复制代码'
+  }
+
+  const getCopyButton = (node: HTMLElement): HTMLButtonElement => {
+    const existing = copyButtons.get(node)
+    if (existing) {
+      return existing
+    }
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'code-copy-button'
+    button.setAttribute('aria-label', '复制代码')
+    button.title = '复制代码'
+    button.innerHTML =
+      '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<rect x="9" y="9" width="11" height="11" rx="2"></rect>' +
+      '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
+      '</svg><span class="code-copy-label">复制</span>'
+    button.style.display = 'none'
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+    })
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      void copyCodeBlock(node, button)
+    })
+    actionLayer.appendChild(button)
+    copyButtons.set(node, button)
+    return button
+  }
+
+  const copyCodeBlock = async (
+    node: HTMLElement,
+    button: HTMLButtonElement,
+  ): Promise<void> => {
+    const raw =
+      node.querySelector<HTMLElement>(
+        'pre.vditor-ir__marker--pre > code',
+      )?.textContent ?? ''
+    const text = raw.endsWith('\n') ? raw.slice(0, -1) : raw
+    const timer = copyTimers.get(button)
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      copyTimers.delete(button)
+    }
+    const label = button.querySelector<HTMLElement>('.code-copy-label')
+    let copied = true
+    try {
+      if (options.copyText) {
+        await options.copyText(text)
+      } else {
+        await navigator.clipboard.writeText(text)
+      }
+    } catch {
+      copied = false
+    }
+    if (label) {
+      label.textContent = copied ? '已复制' : '复制失败'
+    }
+    button.classList.toggle('is-copied', copied)
+    const message = copied ? '已复制' : '复制失败'
+    button.setAttribute('aria-label', message)
+    button.title = message
+    copyTimers.set(
+      button,
+      window.setTimeout(() => {
+        resetCopyButton(button)
+        copyTimers.delete(button)
+      }, 1200),
+    )
+  }
+
   const syncAll = (): void => {
     const nodes = Array.from(
       container.querySelectorAll<HTMLElement>(
@@ -398,6 +491,7 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
 
     for (const node of nodes) {
       const entry = getMirrorEntry(node)
+      const copyButton = getCopyButton(node)
       const infoElement = node.querySelector<HTMLElement>(
         '.vditor-ir__marker--info',
       )
@@ -418,6 +512,7 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
 
       if (!preRect || preRect.width === 0 || preRect.height === 0) {
         entry.mirror.style.display = 'none'
+        copyButton.style.display = 'none'
         continue
       }
 
@@ -433,12 +528,27 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
         entry.lastOpacity = opacity
         mirrorStyle.opacity = opacity
       }
+      copyButton.style.display = 'inline-flex'
+      const copyButtonHeight = copyButton.offsetHeight || 22
+      copyButton.style.left = `${preRect.right - containerRect.left - 10}px`
+      copyButton.style.top = `${top + preRect.height - copyButtonHeight - 6}px`
     }
 
     for (const [node, entry] of mirrors) {
       if (!activeNodes.has(node) || !node.isConnected) {
         entry.mirror.remove()
         mirrors.delete(node)
+      }
+    }
+    for (const [node, button] of copyButtons) {
+      if (!activeNodes.has(node) || !node.isConnected) {
+        const timer = copyTimers.get(button)
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+          copyTimers.delete(button)
+        }
+        button.remove()
+        copyButtons.delete(node)
       }
     }
   }
@@ -604,7 +714,13 @@ export function setupCodeBlockEnhancements(container: HTMLElement): () => void {
       window.cancelAnimationFrame(frame)
     }
     layer.remove()
+    actionLayer.remove()
     dropdown.remove()
     mirrors.clear()
+    for (const timer of copyTimers.values()) {
+      window.clearTimeout(timer)
+    }
+    copyTimers.clear()
+    copyButtons.clear()
   }
 }

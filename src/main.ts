@@ -454,7 +454,7 @@ backToTop = setupBackToTop({
       ? editorContainer.querySelector<HTMLElement>('.vditor-sv')
       : editorContainer,
 })
-setupCodeBlockEnhancements(editorContainer)
+setupCodeBlockEnhancements(editorContainer, { copyText: writeClipboardText })
 setupIrBlockEditing(editorContainer)
 setupIrListShortcut(editorContainer)
 const tableSupport = setupTableSupport({
