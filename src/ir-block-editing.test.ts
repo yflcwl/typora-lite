@@ -27,6 +27,28 @@ function setCaret(node: Node, offset: number): void {
   selection.addRange(range)
 }
 
+function selectRange(node: Node, start: number, end: number): void {
+  const range = document.createRange()
+  range.setStart(node, start)
+  range.setEnd(node, end)
+  const selection = window.getSelection() as Selection
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+function mountCodeBlock(text: string) {
+  const mounted = mountIr(
+    '<div class="vditor-ir__node" data-type="code-block">' +
+      '<pre class="vditor-ir__marker--pre"><code>' +
+      text +
+      '</code></pre></div>',
+  )
+  const code = mounted.reset.querySelector(
+    'pre.vditor-ir__marker--pre > code',
+  ) as HTMLElement
+  return { ...mounted, code }
+}
+
 function pressKey(target: EventTarget, key: string, modifiers: KeyboardEventInit = {}) {
   const event = new KeyboardEvent('keydown', {
     key,
@@ -242,6 +264,86 @@ describe('ir block editing', () => {
     const selection = window.getSelection() as Selection
     expect(selection.anchorNode).toBe(text)
     expect(selection.anchorOffset).toBe(0)
+  })
+
+  it('indents every selected line in a code block on tab', () => {
+    const { reset, code, onInput } = mountCodeBlock('first\n  second\nthird')
+    selectRange(code.firstChild as Text, 0, 'first\n  second'.length)
+
+    const event = pressKey(reset, 'Tab')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('    first\n      second\nthird')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(4)
+    expect(selection.focusNode).toBe(code.firstChild)
+    expect(selection.focusOffset).toBe('first\n  second'.length + 8)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not indent the line after a selection that ends at its start', () => {
+    const { reset, code } = mountCodeBlock('first\nsecond\nthird')
+    selectRange(code.firstChild as Text, 0, 'first\n'.length)
+
+    const event = pressKey(reset, 'Tab')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('    first\nsecond\nthird')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorOffset).toBe(4)
+    expect(selection.focusOffset).toBe('first\n'.length + 4)
+  })
+
+  it('indents the first line of a code block inside a list item on collapsed tab', () => {
+    const { reset, onInput } = mountIr(
+      '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1.">' +
+        '<p data-block="0">步骤</p>' +
+        '<div class="vditor-ir__node" data-type="code-block">' +
+        '<pre class="vditor-ir__marker--pre"><code>// comment\nline2</code></pre>' +
+        '</div></li></ol>',
+    )
+    const code = reset.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+    setCaret(code.firstChild as Text, 0)
+
+    const event = pressKey(reset, 'Tab')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('    // comment\nline2')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(4)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not intercept tab on code block language info', () => {
+    const { reset } = mountIr(
+      '<div class="vditor-ir__node" data-type="code-block">' +
+        '<span class="vditor-ir__marker vditor-ir__marker--info" data-type="code-block-info">java</span>' +
+        '<pre class="vditor-ir__marker--pre"><code>first</code></pre>' +
+        '</div>',
+    )
+    const info = reset.querySelector('.vditor-ir__marker--info') as HTMLElement
+    setCaret(info.firstChild as Text, 4)
+
+    const event = pressKey(reset, 'Tab')
+
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('indents at a collapsed caret inside a code block on tab', () => {
+    const { reset, code, onInput } = mountCodeBlock('first\n  second')
+    setCaret(code.firstChild as Text, 3)
+
+    const event = pressKey(reset, 'Tab')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(code.textContent).toBe('fir    st\n  second')
+    const selection = window.getSelection() as Selection
+    expect(selection.anchorOffset).toBe(7)
+    expect(onInput).toHaveBeenCalledTimes(1)
   })
 
   it('removes an empty top-level list item on backspace and moves caret to the next item', () => {

@@ -1,6 +1,7 @@
 const HEADING_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6'])
 const HEADING_MARKER_SELECTOR = '.vditor-ir__marker--heading'
 const EMPTY_TEXT_PATTERN = /[\s\u200b\ufeff]/g
+const TAB_INDENT = '    '
 const BLOCK_TAGS = new Set([
   'BLOCKQUOTE',
   'DIV',
@@ -283,6 +284,143 @@ function prepareListItemTabSelection(
   selection.addRange(listItemRange)
 }
 
+function closestCodeBlockContent(
+  reset: HTMLElement,
+  node: Node,
+): HTMLElement | null {
+  const element = node instanceof Element ? node : node.parentElement
+  const pre = element?.closest<HTMLElement>('pre.vditor-ir__marker--pre')
+  if (!pre || !reset.contains(pre)) {
+    return null
+  }
+  const code = pre.querySelector<HTMLElement>(':scope > code')
+  return code && code.contains(node) ? code : null
+}
+
+function textOffsetInCode(
+  code: HTMLElement,
+  node: Node,
+  offset: number,
+): number {
+  const range = code.ownerDocument.createRange()
+  range.setStart(code, 0)
+  range.setEnd(node, offset)
+  return range.toString().length
+}
+
+function setCodeSelection(
+  code: HTMLElement,
+  start: number,
+  end: number,
+): void {
+  code.normalize()
+  const text = code.firstChild
+  if (!text || text.nodeType !== Node.TEXT_NODE) {
+    return
+  }
+  const length = text.textContent?.length ?? 0
+  const startOffset = Math.max(0, Math.min(start, length))
+  const endOffset = Math.max(startOffset, Math.min(end, length))
+  const range = code.ownerDocument.createRange()
+  range.setStart(text, startOffset)
+  range.setEnd(text, endOffset)
+  const selection = code.ownerDocument.getSelection()
+  if (!selection) {
+    return
+  }
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+function indentCodeBlockSelection(
+  code: HTMLElement,
+  start: number,
+  end: number,
+): { start: number; end: number } | null {
+  const text = code.textContent ?? ''
+  if (start === end) {
+    code.textContent =
+      text.slice(0, start) + TAB_INDENT + text.slice(start)
+    return {
+      start: start + TAB_INDENT.length,
+      end: end + TAB_INDENT.length,
+    }
+  }
+  const firstLineStart = text.lastIndexOf('\n', start - 1) + 1
+  const lineStarts = [firstLineStart]
+  let newline = text.indexOf('\n', firstLineStart)
+  while (newline !== -1 && newline + 1 < end) {
+    lineStarts.push(newline + 1)
+    newline = text.indexOf('\n', newline + 1)
+  }
+  let nextText = text
+  for (let index = lineStarts.length - 1; index >= 0; index -= 1) {
+    const offset = lineStarts[index]
+    nextText = nextText.slice(0, offset) + TAB_INDENT + nextText.slice(offset)
+  }
+  code.textContent = nextText
+  return {
+    start: start + TAB_INDENT.length,
+    end: end + lineStarts.length * TAB_INDENT.length,
+  }
+}
+
+function handleCodeBlockTabSelection(
+  reset: HTMLElement,
+  event: KeyboardEvent,
+): boolean {
+  if (
+    event.key !== 'Tab' ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.shiftKey ||
+    event.isComposing
+  ) {
+    return false
+  }
+  if (!(event.target instanceof Node) || !reset.contains(event.target)) {
+    return false
+  }
+  const selection = reset.ownerDocument.getSelection()
+  if (!selection || selection.rangeCount !== 1) {
+    return false
+  }
+  const range = selection.getRangeAt(0)
+  const code = closestCodeBlockContent(reset, range.startContainer)
+  if (
+    !code ||
+    closestCodeBlockContent(reset, range.endContainer) !== code
+  ) {
+    return false
+  }
+  const start = textOffsetInCode(code, range.startContainer, range.startOffset)
+  const end = textOffsetInCode(code, range.endContainer, range.endOffset)
+  const offsets = indentCodeBlockSelection(code, start, end)
+  if (!offsets) {
+    return false
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  setCodeSelection(code, offsets.start, offsets.start)
+  reset.dispatchEvent(
+    new InputEvent('input', {
+      bubbles: true,
+      inputType: 'insertText',
+      data: TAB_INDENT,
+    }),
+  )
+  const current = reset.ownerDocument.getSelection()
+  const anchorNode = current?.anchorNode ?? null
+  const updatedCode = anchorNode
+    ? closestCodeBlockContent(reset, anchorNode)
+    : null
+  if (updatedCode) {
+    setCodeSelection(updatedCode, offsets.start, offsets.end)
+  }
+  return true
+}
+
 function finish(reset: HTMLElement, event: KeyboardEvent): boolean {
   reset.dispatchEvent(
     new InputEvent('input', {
@@ -297,6 +435,9 @@ function finish(reset: HTMLElement, event: KeyboardEvent): boolean {
 
 export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): boolean {
   prepareListItemTabSelection(reset, event)
+  if (handleCodeBlockTabSelection(reset, event)) {
+    return true
+  }
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
     return false
   }
