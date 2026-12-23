@@ -602,7 +602,59 @@ export function setupCodeBlockEnhancements(
     renderLanguageDropdown(info, '')
   }
 
+  const moveLanguageCaretIntoCode = (
+    event: KeyboardEvent,
+  ): boolean => {
+    if (
+      event.key !== 'ArrowLeft' ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.isComposing
+    ) {
+      return false
+    }
+    const info = infoFromSelection()
+    if (!info) {
+      return false
+    }
+    const block = info.closest<HTMLElement>('[data-type="code-block"]')
+    const code = block?.querySelector<HTMLElement>(
+      'pre.vditor-ir__marker--pre > code',
+    )
+    if (!code) {
+      return false
+    }
+    const text = code.firstChild
+    const range = document.createRange()
+    if (text && text.nodeType === Node.TEXT_NODE) {
+      const value = text.textContent ?? ''
+      const offset = value.endsWith('\n')
+        ? Math.max(0, value.length - 1)
+        : value.length
+      range.setStart(text, offset)
+      range.collapse(true)
+    } else {
+      range.selectNodeContents(code)
+      range.collapse(false)
+    }
+    const selection = window.getSelection()
+    if (!selection) {
+      return false
+    }
+    selection.removeAllRanges()
+    selection.addRange(range)
+    closeLanguageDropdown()
+    event.preventDefault()
+    event.stopPropagation()
+    return true
+  }
+
   const onContainerKeydown = (event: KeyboardEvent): void => {
+    if (moveLanguageCaretIntoCode(event)) {
+      return
+    }
     if (dropdown.hidden || !activeInfo) {
       return
     }

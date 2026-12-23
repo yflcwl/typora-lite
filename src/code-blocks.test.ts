@@ -19,6 +19,7 @@ function mountCodeBlock(text: string) {
 
 describe('code block copy action', () => {
   beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn()
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -81,6 +82,68 @@ describe('code block copy action', () => {
     expect(copyText).toHaveBeenCalledExactlyOnceWith('int a = 1;')
     expect(button?.querySelector('.code-copy-label')?.textContent).toBe('已复制')
     expect(button?.classList.contains('is-copied')).toBe(true)
+    cleanup()
+  })
+
+  it('moves the caret from language info into the code block on arrow left', () => {
+    const container = mountCodeBlock('\n')
+    const cleanup = setupCodeBlockEnhancements(container, {
+      copyText: vi.fn(),
+    })
+    const info = container.querySelector(
+      '.vditor-ir__marker--info',
+    ) as HTMLElement
+    const code = container.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+
+    info.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const dropdown = document.querySelector(
+      '.code-language-dropdown',
+    ) as HTMLElement
+    expect(dropdown.hidden).toBe(false)
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      bubbles: true,
+      cancelable: true,
+    })
+    info.dispatchEvent(event)
+
+    const selection = window.getSelection() as Selection
+    expect(event.defaultPrevented).toBe(true)
+    expect(dropdown.hidden).toBe(true)
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(0)
+    cleanup()
+  })
+
+  it('does not intercept arrow left inside code content', () => {
+    const container = mountCodeBlock('int a = 1;\n')
+    const cleanup = setupCodeBlockEnhancements(container, {
+      copyText: vi.fn(),
+    })
+    const code = container.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+    const text = code.firstChild as Text
+    const range = document.createRange()
+    range.setStart(text, 3)
+    range.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(range)
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      bubbles: true,
+      cancelable: true,
+    })
+    code.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(selection.anchorNode).toBe(text)
+    expect(selection.anchorOffset).toBe(3)
     cleanup()
   })
 
