@@ -118,6 +118,33 @@ describe('code block copy action', () => {
     cleanup()
   })
 
+  it('moves the caret to the end of the last code line on arrow left', () => {
+    const container = mountCodeBlock('line1\nline2\n')
+    const cleanup = setupCodeBlockEnhancements(container, {
+      copyText: vi.fn(),
+    })
+    const info = container.querySelector(
+      '.vditor-ir__marker--info',
+    ) as HTMLElement
+    const code = container.querySelector(
+      'pre.vditor-ir__marker--pre > code',
+    ) as HTMLElement
+
+    info.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      bubbles: true,
+      cancelable: true,
+    })
+    info.dispatchEvent(event)
+
+    const selection = window.getSelection() as Selection
+    expect(event.defaultPrevented).toBe(true)
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe('line1\nline2'.length)
+    cleanup()
+  })
+
   it('does not intercept arrow left inside code content', () => {
     const container = mountCodeBlock('int a = 1;\n')
     const cleanup = setupCodeBlockEnhancements(container, {
