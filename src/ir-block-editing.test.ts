@@ -388,6 +388,35 @@ describe('ir block editing', () => {
     expect(onInput).toHaveBeenCalledTimes(1)
   })
 
+  it('inserts an empty paragraph above a first-line code block on arrow up', () => {
+    const { reset, code, onInput } = mountCodeBlock('// comment\nline2')
+    setCaret(code.firstChild as Text, 3)
+
+    const event = pressKey(reset, 'ArrowUp')
+
+    expect(event.defaultPrevented).toBe(true)
+    const first = reset.firstElementChild as HTMLElement
+    expect(first.tagName).toBe('P')
+    expect(first.getAttribute('data-block')).toBe('0')
+    expect(first.nextElementSibling?.getAttribute('data-type')).toBe('code-block')
+    expect(code.textContent).toBe('// comment\nline2')
+    const selection = window.getSelection() as Selection
+    expect(first.contains(selection.anchorNode)).toBe(true)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not insert a paragraph on arrow up from later code lines', () => {
+    const { reset, code, onInput } = mountCodeBlock('// comment\nline2')
+    setCaret(code.firstChild as Text, 12)
+
+    const event = pressKey(reset, 'ArrowUp')
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(reset.firstElementChild?.getAttribute('data-type')).toBe('code-block')
+    expect(code.textContent).toBe('// comment\nline2')
+    expect(onInput).not.toHaveBeenCalled()
+  })
+
   it('removes an empty paragraph after a list ending with a code block on backspace', () => {
     const { reset, onInput } = mountIr(
       '<ol start="3" data-marker="3." data-block="0"><li data-marker="3.">' +

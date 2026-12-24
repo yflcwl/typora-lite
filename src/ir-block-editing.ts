@@ -515,6 +515,64 @@ function handleCodeBlockTab(
   return true
 }
 
+function handleCodeBlockArrowUp(
+  reset: HTMLElement,
+  event: KeyboardEvent,
+): boolean {
+  if (
+    event.key !== 'ArrowUp' ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.shiftKey ||
+    event.isComposing
+  ) {
+    return false
+  }
+  if (!(event.target instanceof Node) || !reset.contains(event.target)) {
+    return false
+  }
+  const selection = reset.ownerDocument.getSelection()
+  if (!selection || selection.rangeCount !== 1) {
+    return false
+  }
+  const range = selection.getRangeAt(0)
+  if (!range.collapsed) {
+    return false
+  }
+  const code = closestCodeBlockContent(reset, range.startContainer)
+  if (!code) {
+    return false
+  }
+  const offset = textOffsetInCode(
+    code,
+    range.startContainer,
+    range.startOffset,
+  )
+  const text = code.textContent ?? ''
+  if (text.slice(0, offset).includes('\n')) {
+    return false
+  }
+  const block = code.closest<HTMLElement>('[data-type="code-block"]')
+  if (!block || block.parentElement !== reset || block.previousElementSibling) {
+    return false
+  }
+  const paragraph = reset.ownerDocument.createElement('p')
+  paragraph.setAttribute('data-block', '0')
+  paragraph.appendChild(reset.ownerDocument.createElement('br'))
+  block.before(paragraph)
+  event.preventDefault()
+  event.stopPropagation()
+  placeCaret(reset, paragraph, false)
+  reset.dispatchEvent(
+    new InputEvent('input', {
+      bubbles: true,
+      inputType: 'insertText',
+    }),
+  )
+  return true
+}
+
 function finish(reset: HTMLElement, event: KeyboardEvent): boolean {
   reset.dispatchEvent(
     new InputEvent('input', {
@@ -530,6 +588,9 @@ function finish(reset: HTMLElement, event: KeyboardEvent): boolean {
 export function handleIrBlockKeydown(reset: HTMLElement, event: KeyboardEvent): boolean {
   prepareListItemTabSelection(reset, event)
   if (handleCodeBlockTab(reset, event)) {
+    return true
+  }
+  if (handleCodeBlockArrowUp(reset, event)) {
     return true
   }
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
