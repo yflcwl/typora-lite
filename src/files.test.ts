@@ -127,7 +127,7 @@ describe('DocumentController', () => {
     await expect(controller.openPath('C:\\notes\\a.md')).resolves.toBe(false)
 
     expect(promptUnsaved).toHaveBeenCalledWith('未命名')
-    expect(gateway.chooseSavePath).toHaveBeenCalledWith('未命名.md')
+    expect(gateway.chooseSavePath).toHaveBeenCalledWith('draft.md')
     expect(gateway.write).not.toHaveBeenCalled()
     expect(controller.currentPath).toBeNull()
     expect(editor.getValue()).toBe('draft')
@@ -203,19 +203,36 @@ describe('DocumentController', () => {
     expect(states.at(-1)).toEqual({ path: 'a.md', dirty: false })
   })
 
-  it('save_as_defaults_to_untitled_md_and_updates_path', async () => {
+  it('save_as_defaults_to_heading_and_updates_path', async () => {
     const { controller, editor, gateway } = setup({
       gateway: { chooseSavePath: vi.fn(async () => 'C:\\notes\\draft.md') },
     })
-    editor.setRaw('draft')
+    editor.setRaw('# 我的标题\n\n正文内容')
     controller.notifyInput()
 
     await expect(controller.save()).resolves.toBe(true)
 
-    expect(gateway.chooseSavePath).toHaveBeenCalledWith('未命名.md')
-    expect(gateway.write).toHaveBeenCalledWith('C:\\notes\\draft.md', 'draft')
+    expect(gateway.chooseSavePath).toHaveBeenCalledWith('我的标题.md')
+    expect(gateway.write).toHaveBeenCalledWith(
+      'C:\\notes\\draft.md',
+      '# 我的标题\n\n正文内容',
+    )
     expect(controller.currentPath).toBe('C:\\notes\\draft.md')
     expect(controller.isDirty()).toBe(false)
+  })
+
+  it('save_as_falls_back_to_leading_text_for_new_documents', async () => {
+    const { controller, editor, gateway } = setup({
+      gateway: { chooseSavePath: vi.fn(async () => 'C:\\notes\\draft.md') },
+    })
+    editor.setRaw('开头几个字就是文件名\n后面的正文')
+    controller.notifyInput()
+
+    await expect(controller.save()).resolves.toBe(true)
+
+    expect(gateway.chooseSavePath).toHaveBeenCalledWith(
+      '开头几个字就是文件名.md',
+    )
   })
 
   it('open_file_cancel_does_not_prompt_unsaved', async () => {

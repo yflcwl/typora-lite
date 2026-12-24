@@ -1,4 +1,9 @@
-import { fileNameFromPath, isDirty, type UnsavedChoice } from './file-state'
+import {
+  fileNameFromPath,
+  isDirty,
+  suggestDocumentFileName,
+  type UnsavedChoice,
+} from './file-state'
 
 export interface FileGateway {
   read(path: string): Promise<string>
@@ -129,7 +134,9 @@ export class DocumentController {
   async saveAs(): Promise<boolean> {
     let selected: string | null
     try {
-      const defaultName = this.path ? fileNameFromPath(this.path) : '未命名.md'
+      const defaultName = this.path
+        ? fileNameFromPath(this.path)
+        : suggestDocumentFileName(this.options.editor.getValue())
       selected = await this.options.gateway.chooseSavePath(defaultName)
     } catch (error) {
       this.reportError('保存失败', error)
