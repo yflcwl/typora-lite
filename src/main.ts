@@ -24,6 +24,7 @@ import {
 } from './ir-heading-paste'
 import { setupIrListShortcut } from './ir-list-shortcut'
 import { setupIrRuleShortcut } from './ir-rule-shortcut'
+import { setupTreeBlocks } from './tree-blocks'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
 import { setupTableSupport } from './table-support'
 import { tsvToMarkdown } from './table-utils'
@@ -456,6 +457,7 @@ backToTop = setupBackToTop({
       : editorContainer,
 })
 setupCodeBlockEnhancements(editorContainer, { copyText: writeClipboardText })
+setupTreeBlocks(editorContainer, { copyText: writeClipboardText })
 setupIrBlockEditing(editorContainer)
 setupIrListShortcut(editorContainer)
 setupIrRuleShortcut(editorContainer)

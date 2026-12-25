@@ -1,0 +1,310 @@
+#editor .vditor-ir__node[data-type='code-block'].typora-code-tree.typora-code-tree-view {
+  padding: 0 !important;
+  background: transparent !important;
+  overflow: visible;
+}
+
+#editor .vditor-ir__node[data-type='code-block'].typora-code-tree-view pre.vditor-ir__marker--pre,
+#editor .vditor-ir__node[data-type='code-block'].typora-code-tree-view .vditor-ir__marker--info {
+  display: none !important;
+}
+
+#editor .vditor-ir__node[data-type='code-block'].typora-code-tree.typora-code-tree-code {
+  padding-top: 42px;
+}
+
+#editor > .typora-tree-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  z-index: 8;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.typora-tree-view {
+  position: absolute;
+  display: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--content-border);
+  border-radius: 14px;
+  background: var(--editor-bg);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  pointer-events: auto;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+.typora-tree-view--code {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.typora-tree-view--code .typora-tree-header {
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.16);
+  pointer-events: auto;
+}
+
+.typora-tree-view--code .typora-tree-body,
+.typora-tree-view--code .typora-tree-search-row {
+  display: none !important;
+}
+
+.typora-tree-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.typora-tree-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.typora-tree-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.typora-tree-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin-right: 4px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.typora-tree-mode-button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.typora-tree-mode-button:hover:not(.active) {
+  color: var(--text);
+}
+
+.typora-tree-mode-button.active {
+  background: var(--editor-bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.typora-tree-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.typora-tree-icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.typora-tree-icon-button:hover,
+.typora-tree-icon-button:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+  outline: none;
+}
+
+.typora-tree-icon-button.is-copied {
+  color: var(--accent);
+}
+
+.typora-tree-view--code .typora-tree-search-button,
+.typora-tree-view--code .typora-tree-expand-button,
+.typora-tree-view--code .typora-tree-copy-button {
+  display: none;
+}
+
+.typora-tree-search-row {
+  padding: 8px 12px 4px;
+}
+
+.typora-tree-search-row[hidden] {
+  display: none;
+}
+
+.typora-tree-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--editor-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.typora-tree-search-input:focus {
+  border-color: var(--accent);
+}
+
+.typora-tree-body {
+  max-height: 460px;
+  overflow: auto;
+  padding: 6px 6px 10px;
+}
+
+.typora-tree-empty {
+  padding: 10px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.typora-tree-row {
+  --tree-depth: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 8px 3px calc(8px + var(--tree-depth) * 22px);
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.typora-tree-row.is-directory {
+  cursor: pointer;
+}
+
+.typora-tree-row.typora-tree-root-row {
+  background: rgba(127, 127, 127, 0.08);
+}
+
+.typora-tree-row:hover {
+  background: var(--hover);
+}
+
+.typora-tree-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.typora-tree-chevron.is-leaf {
+  visibility: hidden;
+}
+
+.typora-tree-chevron.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.typora-tree-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.typora-tree-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.typora-tree-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.typora-tree-name {
+  color: var(--text);
+  font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+  font-size: 13px;
+}
+
+.typora-tree-comment {
+  margin-left: 6px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.typora-tree-path-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.typora-tree-path-button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.typora-tree-row:hover .typora-tree-path-button,
+.typora-tree-row:focus-within .typora-tree-path-button,
+.typora-tree-path-button.is-copied {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.typora-tree-path-button:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+.typora-tree-path-button.is-copied {
+  color: var(--accent);
+}

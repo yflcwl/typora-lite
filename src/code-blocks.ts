@@ -14,6 +14,7 @@ const MANUAL_ALIASES: Record<string, string[]> = {
   mermaid: [],
   plaintext: ['text', 'txt'],
   python: ['py'],
+  tree: ['dir', 'directory'],
   typescript: ['ts', 'tsx'],
   xml: ['html', 'svg'],
   yaml: ['yml'],
