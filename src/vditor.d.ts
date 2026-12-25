@@ -14,6 +14,9 @@ interface VditorInstance {
     options: {
       typewriterMode?: boolean
     }
+    lute?: {
+      SetYamlFrontMatter?(enabled: boolean): void
+    }
   }
 }
 

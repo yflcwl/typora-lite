@@ -121,6 +121,7 @@ export function createEditor(
     },
     input: (value: string) => callbacks.onInput(value),
     after: () => {
+      vditor.vditor?.lute?.SetYamlFrontMatter?.(false)
       readyFlag = true
       if (pendingValue !== null) {
         const value = pendingValue

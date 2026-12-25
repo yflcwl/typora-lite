@@ -5,6 +5,8 @@ import { createEditor, type EditorCallbacks } from './editor'
 class FakeVditor {
   static last: FakeVditor | null = null
   options: Record<string, any>
+  lute = { SetYamlFrontMatter: vi.fn() }
+  vditor = { options: {}, lute: this.lute }
   mode: 'ir' | 'sv' = 'ir'
   focused = false
   inserted: string[] = []
@@ -16,7 +18,7 @@ class FakeVditor {
     container.innerHTML =
       '<div class="vditor-ir"><pre class="vditor-reset" contenteditable="true"></pre></div>' +
       '<textarea class="vditor-sv"></textarea>'
-    options.after?.()
+    Promise.resolve().then(() => options.after?.())
   }
 
   getCurrentMode(): 'ir' | 'sv' {
@@ -123,6 +125,13 @@ describe('editor image helpers', () => {
     await handle.ready
     const fake = FakeVditor.last as FakeVditor
     expect(fake.options.tab).toBe('    ')
+  })
+
+  it('disables_yaml_front_matter_for_leading_horizontal_rules', async () => {
+    const { handle } = mountEditor()
+    await handle.ready
+    const fake = FakeVditor.last as FakeVditor
+    expect(fake.lute.SetYamlFrontMatter).toHaveBeenCalledWith(false)
   })
 
   it('configures_vditor_upload_handler_to_delegate_image_files', async () => {
