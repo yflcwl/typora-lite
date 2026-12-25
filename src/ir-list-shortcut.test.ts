@@ -49,6 +49,44 @@ describe('ir list shortcut', () => {
     expect(reset.querySelector('p')).toBeNull()
   })
 
+  it('sets ordered list start when the typed marker starts above one', () => {
+    const { reset } = mount('<p data-block="0">2. </p>')
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 3)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    const list = reset.querySelector('ol') as HTMLElement
+    expect(list).not.toBeNull()
+    expect(list.getAttribute('start')).toBe('2')
+    expect(list.getAttribute('data-marker')).toBe('2.')
+    expect(list.querySelector('li')?.getAttribute('data-marker')).toBe('2.')
+  })
+
+  it('sets ordered list start when converting a bullet item to a numbered list', () => {
+    const { reset } = mount(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">2. </li></ul>',
+    )
+    const item = reset.querySelector('li') as HTMLElement
+    setCaret(item.firstChild as Text, 3)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    const list = reset.querySelector('ol') as HTMLElement
+    expect(list).not.toBeNull()
+    expect(list.getAttribute('start')).toBe('2')
+    expect(list.getAttribute('data-marker')).toBe('2.')
+  })
+
+  it('omits ordered list start for the default marker one', () => {
+    const { reset } = mount('<p data-block="0">1. </p>')
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 3)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+    expect(reset.querySelector('ol')?.hasAttribute('start')).toBe(false)
+  })
+
   it('converts_ordered_star_and_plus_markers_preserving_marker', () => {
     for (const [text, tag, marker] of [
       ['1. ', 'OL', '1.'],

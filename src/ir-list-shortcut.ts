@@ -12,6 +12,13 @@ function topLevelBlock(reset: HTMLElement, node: Node): HTMLElement | null {
   return current instanceof HTMLElement ? current : null
 }
 
+function applyOrderedListStart(list: HTMLElement, marker: string): void {
+  const start = Number.parseInt(marker, 10)
+  if (Number.isFinite(start) && start !== 1) {
+    list.setAttribute('start', String(start))
+  }
+}
+
 function isCaretAtBlockEnd(block: HTMLElement, range: Range): boolean {
   const after = range.cloneRange()
   after.selectNodeContents(block)
@@ -79,6 +86,9 @@ function convertListItemMarker(
   replacement.setAttribute('data-tight', parentList.getAttribute('data-tight') ?? 'true')
   replacement.setAttribute('data-marker', marker)
   replacement.setAttribute('data-block', parentList.getAttribute('data-block') ?? '0')
+  if (desiredTag === 'OL') {
+    applyOrderedListStart(replacement, marker)
+  }
 
   const trailingList = parentList.cloneNode(false) as HTMLElement
   let next = item.nextElementSibling
@@ -134,6 +144,9 @@ export function convertListMarkerInput(reset: HTMLElement, range: Range): boolea
   list.setAttribute('data-tight', 'true')
   list.setAttribute('data-marker', marker)
   list.setAttribute('data-block', '0')
+  if (ordered) {
+    applyOrderedListStart(list, marker)
+  }
   const item = reset.ownerDocument.createElement('li')
   item.setAttribute('data-marker', marker)
   list.appendChild(item)
