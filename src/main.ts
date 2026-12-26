@@ -28,6 +28,7 @@ import { setupIrEmptyParagraphPaste } from './ir-paste'
 import { setupIrRuleShortcut } from './ir-rule-shortcut'
 import { setupTreeBlocks } from './tree-blocks'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
+import { setupTableResize } from './table-resize'
 import { setupTableSupport } from './table-support'
 import { tsvToMarkdown } from './table-utils'
 import { bindShortcutHandler } from './shortcuts'
@@ -470,6 +471,7 @@ const tableSupport = setupTableSupport({
   captureSelection: () => editor.captureSelection(),
   insertMarkdownAt: (markdown, selection) => editor.insertMarkdownAt(markdown, selection),
 })
+setupTableResize(editorContainer)
 setupIrHeadingPaste(editorContainer)
 setupIrEmptyParagraphPaste(editorContainer)
 setupBlockDragging(editorContainer, {

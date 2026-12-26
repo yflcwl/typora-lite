@@ -1,0 +1,16 @@
+#editor.table-col-resize-hover .vditor-ir .vditor-reset td,
+#editor.table-col-resize-hover .vditor-ir .vditor-reset th {
+  cursor: col-resize;
+}
+
+#editor .vditor-ir .vditor-reset table.table-col-resized th,
+#editor .vditor-ir .vditor-reset table.table-col-resized td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#editor.table-col-resizing,
+#editor.table-col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
