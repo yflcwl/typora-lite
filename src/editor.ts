@@ -1,4 +1,5 @@
 import type { EditorSelectionSnapshot } from './images'
+import { installLuteMarkdownCompat } from './lute-markdown-compat'
 
 export type EditorTheme = 'light' | 'dark'
 
@@ -122,6 +123,7 @@ export function createEditor(
     input: (value: string) => callbacks.onInput(value),
     after: () => {
       vditor.vditor?.lute?.SetYamlFrontMatter?.(false)
+      installLuteMarkdownCompat(vditor.vditor?.lute)
       readyFlag = true
       if (pendingValue !== null) {
         const value = pendingValue

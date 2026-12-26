@@ -16,6 +16,8 @@ interface VditorInstance {
     }
     lute?: {
       SetYamlFrontMatter?(enabled: boolean): void
+      Md2VditorIRDOM?(markdown: string): string
+      SpinVditorIRDOM?(html: string): string
     }
   }
 }

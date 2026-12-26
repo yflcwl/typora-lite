@@ -22,6 +22,7 @@ import {
   normalizeHeadingPasteText,
   setupIrHeadingPaste,
 } from './ir-heading-paste'
+import { setupIrInlineFormatting } from './ir-inline-format'
 import { setupIrListShortcut } from './ir-list-shortcut'
 import { setupIrRuleShortcut } from './ir-rule-shortcut'
 import { setupTreeBlocks } from './tree-blocks'
@@ -459,6 +460,7 @@ backToTop = setupBackToTop({
 setupCodeBlockEnhancements(editorContainer, { copyText: writeClipboardText })
 setupTreeBlocks(editorContainer, { copyText: writeClipboardText })
 setupIrBlockEditing(editorContainer)
+setupIrInlineFormatting(editorContainer)
 setupIrListShortcut(editorContainer)
 setupIrRuleShortcut(editorContainer)
 const tableSupport = setupTableSupport({
