@@ -1,0 +1,6 @@
+#editor .vditor-ir .vditor-reset .vditor-ir__node[data-type='strong'] .vditor-ir__marker--bi {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  padding: 0 !important;
+}

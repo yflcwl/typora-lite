@@ -1,3 +1,5 @@
+import './ir-inline-format.css'
+
 const EXPANDED_INLINE_SELECTOR = 'span.vditor-ir__node--expand'
 
 export function collapseInactiveInlineMarkers(reset: HTMLElement): boolean {
@@ -33,8 +35,12 @@ export function setupIrInlineFormatting(container: HTMLElement): () => void {
   }
   container.addEventListener('input', onEvent)
   container.addEventListener('compositionend', onEvent)
+  container.addEventListener('keyup', onEvent)
+  container.addEventListener('click', onEvent)
   return () => {
     container.removeEventListener('input', onEvent)
     container.removeEventListener('compositionend', onEvent)
+    container.removeEventListener('keyup', onEvent)
+    container.removeEventListener('click', onEvent)
   }
 }

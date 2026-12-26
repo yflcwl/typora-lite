@@ -87,4 +87,21 @@ describe('ir inline formatting markers', () => {
     expect(node.classList.contains('vditor-ir__node--expand')).toBe(false)
     cleanup()
   })
+
+  it('collapses boundary expansion after click and keyup outside the node', () => {
+    const { container, reset } = mount()
+    const cleanup = setupIrInlineFormatting(container)
+    const paragraph = reset.querySelector('p') as HTMLElement
+    const afterText = paragraph.lastChild as Text
+    setCaret(afterText, 0)
+    const node = reset.querySelector('.vditor-ir__node') as HTMLElement
+
+    reset.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(node.classList.contains('vditor-ir__node--expand')).toBe(false)
+
+    node.classList.add('vditor-ir__node--expand')
+    reset.dispatchEvent(new KeyboardEvent('keyup', { key: 'Unidentified', bubbles: true }))
+    expect(node.classList.contains('vditor-ir__node--expand')).toBe(false)
+    cleanup()
+  })
 })
