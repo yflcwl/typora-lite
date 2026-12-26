@@ -35,6 +35,8 @@ export type MenuCommand =
   | 'view.focus'
   | 'view.typewriter'
   | 'view.fullscreen'
+  | 'view.zoom-in'
+  | 'view.zoom-out'
   | 'view.toggle-sidebar'
   | 'view.outline'
   | 'view.files'
@@ -130,6 +132,9 @@ export const MENUS: MenuDefinition[] = [
       { label: '专注模式', command: 'view.focus', shortcut: 'F8' },
       { label: '打字机模式', command: 'view.typewriter', shortcut: 'F9' },
       { label: '全屏', command: 'view.fullscreen', shortcut: 'F11' },
+      SEPARATOR,
+      { label: '放大页面', command: 'view.zoom-in', shortcut: 'Ctrl+Shift++' },
+      { label: '缩小页面', command: 'view.zoom-out', shortcut: 'Ctrl+Shift+-' },
       SEPARATOR,
       { label: '切换侧边栏', command: 'view.toggle-sidebar', shortcut: 'Ctrl+Shift+L' },
       { label: '大纲', command: 'view.outline', shortcut: 'Ctrl+Shift+1' },

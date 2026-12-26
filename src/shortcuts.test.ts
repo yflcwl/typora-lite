@@ -81,6 +81,32 @@ describe('shortcutToCommand', () => {
     expect(shortcutToCommand(key('a', { ctrlKey: true }))).toBe('edit.select-all')
   })
 
+  it('maps_zoom_shortcuts', () => {
+    expect(
+      shortcutToCommand(key('+', { code: 'Equal', ctrlKey: true, shiftKey: true })),
+    ).toBe('view.zoom-in')
+    expect(
+      shortcutToCommand(key('=', { code: 'Equal', ctrlKey: true, shiftKey: true })),
+    ).toBe('view.zoom-in')
+    expect(
+      shortcutToCommand(
+        key('+', { code: 'NumpadAdd', ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe('view.zoom-in')
+    expect(
+      shortcutToCommand(key('_', { code: 'Minus', ctrlKey: true, shiftKey: true })),
+    ).toBe('view.zoom-out')
+    expect(
+      shortcutToCommand(key('-', { code: 'Minus', ctrlKey: true, shiftKey: true })),
+    ).toBe('view.zoom-out')
+    expect(
+      shortcutToCommand(
+        key('-', { code: 'NumpadSubtract', ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe('view.zoom-out')
+    expect(shortcutToCommand(key('-', { code: 'Minus', ctrlKey: true }))).toBeNull()
+  })
+
   it('rejects_clipboard_keys_and_modified_function_keys', () => {
     expect(shortcutToCommand(key('c', { ctrlKey: true }))).toBeNull()
     expect(shortcutToCommand(key('x', { ctrlKey: true }))).toBeNull()

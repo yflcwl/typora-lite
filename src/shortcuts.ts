@@ -52,6 +52,22 @@ export function shortcutToCommand(event: KeyInput): MenuCommand | null {
   if (matches(true, true, false)) {
     if (digit === '1') return 'view.outline'
     if (digit === '3') return 'view.files'
+    if (
+      code === 'Equal' ||
+      code === 'NumpadAdd' ||
+      key === '+' ||
+      key === '='
+    ) {
+      return 'view.zoom-in'
+    }
+    if (
+      code === 'Minus' ||
+      code === 'NumpadSubtract' ||
+      key === '-' ||
+      key === '_'
+    ) {
+      return 'view.zoom-out'
+    }
     if (code === 'BracketLeft' || key === '[' || key === '{') return 'paragraph.ordered-list'
     if (code === 'BracketRight' || key === ']' || key === '}') return 'paragraph.unordered-list'
     if (code === 'Backquote' || key === '`' || key === '~') return 'format.inline-code'

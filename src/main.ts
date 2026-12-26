@@ -43,10 +43,12 @@ import {
   movePath,
   readClipboardText,
   renamePath,
+  setWebviewZoom,
   tauriGateway,
   writeClipboardText,
 } from './tauri'
 import { FileTree } from './tree'
+import { createZoomController } from './zoom'
 
 const THEME_KEY = 'typora-lite:theme'
 const SIDEBAR_WIDTH_KEY = 'typora-lite:sidebar-width'
@@ -604,6 +606,15 @@ async function closeWindow(): Promise<void> {
   }
 }
 
+const pageZoom = createZoomController(async (scale) => {
+  try {
+    await setWebviewZoom(scale)
+    document.documentElement.style.removeProperty('zoom')
+  } catch {
+    document.documentElement.style.zoom = String(scale)
+  }
+})
+
 async function handleCommand(command: MenuCommand): Promise<void> {
   try {
     switch (command) {
@@ -761,6 +772,12 @@ async function handleCommand(command: MenuCommand): Promise<void> {
         break
       case 'view.fullscreen':
         await toggleFullscreen()
+        break
+      case 'view.zoom-in':
+        await pageZoom.zoomIn()
+        break
+      case 'view.zoom-out':
+        await pageZoom.zoomOut()
         break
       case 'theme.light':
         applyTheme('light', true)

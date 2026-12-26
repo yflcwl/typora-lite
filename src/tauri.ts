@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
 import type { FileGateway } from './files'
@@ -70,6 +71,10 @@ export async function readClipboardText(): Promise<string> {
 
 export async function writeClipboardText(text: string): Promise<void> {
   await writeText(text)
+}
+
+export async function setWebviewZoom(scale: number): Promise<void> {
+  await getCurrentWebview().setZoom(scale)
 }
 
 export const imageGateway: ImageGateway = {
