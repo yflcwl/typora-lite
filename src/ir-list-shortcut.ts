@@ -48,6 +48,128 @@ function placeCaretAtItemStart(reset: HTMLElement, item: HTMLElement): void {
   }
 }
 
+function createListWithItem(
+  reset: HTMLElement,
+  marker: string,
+): { list: HTMLElement; item: HTMLElement } {
+  const doc = reset.ownerDocument
+  const ordered = /\d/.test(marker)
+  const list = doc.createElement(ordered ? 'ol' : 'ul')
+  list.setAttribute('data-tight', 'true')
+  list.setAttribute('data-marker', marker)
+  list.setAttribute('data-block', '0')
+  if (ordered) {
+    applyOrderedListStart(list, marker)
+  }
+  const item = doc.createElement('li')
+  item.setAttribute('data-marker', marker)
+  list.appendChild(item)
+  return { list, item }
+}
+
+function trailingLineMarker(block: HTMLElement): {
+  marker: string
+  removeMarkerLine: (replacement?: HTMLElement) => void
+} | null {
+  const lastChild = block.lastChild
+  if (!lastChild) {
+    return null
+  }
+  const strip = (value: string): string => value.replace(ZERO_WIDTH_PATTERN, '')
+
+  if (lastChild instanceof HTMLElement && lastChild.tagName === 'P') {
+    const text = strip(lastChild.textContent ?? '')
+    const match = LIST_MARKER_PATTERN.exec(text)
+    if (!match) {
+      return null
+    }
+    const prefix = strip(block.textContent ?? '')
+    if (prefix.length <= text.length) {
+      return null
+    }
+    return {
+      marker: match[1],
+      removeMarkerLine: (replacement?: HTMLElement) => {
+        if (replacement) {
+          lastChild.replaceWith(replacement)
+        } else {
+          lastChild.remove()
+        }
+      },
+    }
+  }
+
+  if (lastChild.nodeType !== Node.TEXT_NODE) {
+    return null
+  }
+  const data = lastChild.textContent ?? ''
+  const newlineIndex = data.lastIndexOf('\n')
+  if (newlineIndex >= 0) {
+    const suffix = data.slice(newlineIndex + 1)
+    const match = LIST_MARKER_PATTERN.exec(strip(suffix))
+    if (!match) {
+      return null
+    }
+    const prefix = strip(block.textContent ?? '')
+    if (prefix.length <= suffix.length) {
+      return null
+    }
+    return {
+      marker: match[1],
+      removeMarkerLine: () => {
+        lastChild.textContent = data.slice(0, newlineIndex)
+      },
+    }
+  }
+
+  const previous = lastChild.previousSibling
+  if (
+    previous instanceof HTMLElement &&
+    previous.tagName === 'BR'
+  ) {
+    const match = LIST_MARKER_PATTERN.exec(strip(data))
+    if (!match) {
+      return null
+    }
+    const prefix = strip(block.textContent ?? '')
+    if (prefix.length <= data.length) {
+      return null
+    }
+    return {
+      marker: match[1],
+      removeMarkerLine: () => {
+        lastChild.remove()
+        previous.remove()
+      },
+    }
+  }
+  return null
+}
+
+function convertTrailingLineMarker(
+  reset: HTMLElement,
+  block: HTMLElement,
+  range: Range,
+): boolean {
+  if (!block.contains(range.startContainer) || !isCaretAtBlockEnd(block, range)) {
+    return false
+  }
+  const trailing = trailingLineMarker(block)
+  if (!trailing) {
+    return false
+  }
+  const { list, item } = createListWithItem(reset, trailing.marker)
+  if (block.tagName === 'LI') {
+    trailing.removeMarkerLine()
+    block.appendChild(list)
+  } else {
+    trailing.removeMarkerLine()
+    block.after(list)
+  }
+  placeCaretAtItemStart(reset, item)
+  return true
+}
+
 function convertListItemMarker(
   reset: HTMLElement,
   block: HTMLElement,
@@ -78,7 +200,10 @@ function convertListItemMarker(
   const marker = match[1]
   const desiredTag = /\d/.test(marker) ? 'OL' : 'UL'
   if (parentList.tagName === desiredTag) {
-    return false
+    item.textContent = ''
+    item.removeAttribute('data-list-marker-hidden')
+    placeCaretAtItemStart(reset, item)
+    return true
   }
 
   const doc = reset.ownerDocument
@@ -122,7 +247,14 @@ export function convertListMarkerInput(reset: HTMLElement, range: Range): boolea
     return false
   }
   if (block.tagName === 'UL' || block.tagName === 'OL') {
-    return convertListItemMarker(reset, block, range)
+    if (convertListItemMarker(reset, block, range)) {
+      return true
+    }
+    const item = closestListItem(reset, range.startContainer)
+    if (!item || item.querySelector('ul, ol, img, input')) {
+      return false
+    }
+    return convertTrailingLineMarker(reset, item, range)
   }
   if (block.tagName !== 'P') {
     return false
@@ -136,20 +268,10 @@ export function convertListMarkerInput(reset: HTMLElement, range: Range): boolea
   const text = (block.textContent ?? '').replace(/[\u200b\ufeff]/g, '')
   const match = LIST_MARKER_PATTERN.exec(text)
   if (!match) {
-    return false
+    return convertTrailingLineMarker(reset, block, range)
   }
   const marker = match[1]
-  const ordered = /\d/.test(marker)
-  const list = reset.ownerDocument.createElement(ordered ? 'ol' : 'ul')
-  list.setAttribute('data-tight', 'true')
-  list.setAttribute('data-marker', marker)
-  list.setAttribute('data-block', '0')
-  if (ordered) {
-    applyOrderedListStart(list, marker)
-  }
-  const item = reset.ownerDocument.createElement('li')
-  item.setAttribute('data-marker', marker)
-  list.appendChild(item)
+  const { list, item } = createListWithItem(reset, marker)
   block.replaceWith(list)
   placeCaretAtItemStart(reset, item)
   return true
@@ -188,5 +310,9 @@ export function setupIrListShortcut(container: HTMLElement): () => void {
     }
   }
   container.addEventListener('input', onInput)
-  return () => container.removeEventListener('input', onInput)
+  container.addEventListener('compositionend', onInput)
+  return () => {
+    container.removeEventListener('input', onInput)
+    container.removeEventListener('compositionend', onInput)
+  }
 }

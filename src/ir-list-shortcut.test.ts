@@ -167,6 +167,81 @@ describe('ir list shortcut', () => {
     }
   })
 
+  it('consumes a bullet marker typed inside an existing bullet item', () => {
+    const { reset } = mount(
+      '<ul data-tight="true" data-marker="-" data-block="0"><li data-marker="-">- </li></ul>',
+    )
+    const item = reset.querySelector('li') as HTMLElement
+    setCaret(item.firstChild as Text, 2)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    expect(reset.querySelectorAll('ul')).toHaveLength(1)
+    expect(item.textContent).toBe('')
+    expect(currentRange().startContainer).toBe(item)
+    expect(currentRange().startOffset).toBe(0)
+  })
+
+  it('converts a bullet marker on a new line after a line break in a list item', () => {
+    const { reset } = mount(
+      '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1.">公平锁/非公平锁：<br>- </li></ol>',
+    )
+    const item = reset.querySelector('li') as HTMLElement
+    setCaret(item.lastChild as Text, 2)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    expect(item.firstChild?.textContent).toBe('公平锁/非公平锁：')
+    const nestedList = item.querySelector('ul') as HTMLElement
+    expect(nestedList).not.toBeNull()
+    const nestedItem = nestedList.querySelector('li') as HTMLElement
+    expect(currentRange().startContainer).toBe(nestedItem)
+    expect(currentRange().startOffset).toBe(0)
+  })
+
+  it('converts a bullet marker on the last line of a paragraph', () => {
+    const { reset } = mount('<p data-block="0">前文\n- </p>')
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 5)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    expect(paragraph.textContent).toBe('前文')
+    const list = reset.querySelector('ul') as HTMLElement
+    expect(list).not.toBeNull()
+    expect(currentRange().startContainer).toBe(list.querySelector('li'))
+  })
+
+  it('converts a marker paragraph inside a loose list item into a nested list', () => {
+    const { reset } = mount(
+      '<ol data-marker="1." data-block="0"><li data-marker="1.">' +
+        '<p data-block="0">公平锁/非公平锁：</p><p data-block="0">- </p>' +
+        '</li></ol>',
+    )
+    const markerParagraph = reset.querySelectorAll('p')[1] as HTMLElement
+    setCaret(markerParagraph.firstChild as Text, 2)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    const item = reset.querySelector('li') as HTMLElement
+    expect(item.querySelectorAll('p')).toHaveLength(1)
+    const nestedList = item.querySelector('ul') as HTMLElement
+    expect(nestedList).not.toBeNull()
+    expect(currentRange().startContainer).toBe(nestedList.querySelector('li'))
+  })
+
+  it('listener_converts_marker_after_compositionend', () => {
+    const { container, reset } = mount('<p data-block="0">- </p>')
+    const cleanup = setupIrListShortcut(container)
+    const paragraph = reset.querySelector('p') as HTMLElement
+    setCaret(paragraph.firstChild as Text, 2)
+
+    reset.dispatchEvent(new Event('compositionend', { bubbles: true }))
+
+    expect(reset.querySelector('ul')).not.toBeNull()
+    cleanup()
+  })
+
   it('does_not_convert_when_caret_not_at_end', () => {
     const { reset } = mount('<p data-block="0">- </p>')
     const paragraph = reset.querySelector('p') as HTMLElement
