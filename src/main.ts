@@ -24,6 +24,7 @@ import {
 } from './ir-heading-paste'
 import { setupIrInlineFormatting } from './ir-inline-format'
 import { setupIrListShortcut } from './ir-list-shortcut'
+import { setupIrEmptyParagraphPaste } from './ir-paste'
 import { setupIrRuleShortcut } from './ir-rule-shortcut'
 import { setupTreeBlocks } from './tree-blocks'
 import { askTableSize, isTableDialogOpen } from './table-dialog'
@@ -470,6 +471,7 @@ const tableSupport = setupTableSupport({
   insertMarkdownAt: (markdown, selection) => editor.insertMarkdownAt(markdown, selection),
 })
 setupIrHeadingPaste(editorContainer)
+setupIrEmptyParagraphPaste(editorContainer)
 setupBlockDragging(editorContainer, {
   isSourceMode: () => editor.isSourceMode(),
   onChange: () => editor.emitChange(),
