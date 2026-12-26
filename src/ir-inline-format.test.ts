@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   collapseInactiveInlineMarkers,
+  normalizeInlineCodeSelection,
   setupIrInlineFormatting,
 } from './ir-inline-format'
 
@@ -86,6 +87,58 @@ describe('ir inline formatting markers', () => {
     const node = reset.querySelector('.vditor-ir__node') as HTMLElement
     expect(node.classList.contains('vditor-ir__node--expand')).toBe(false)
     cleanup()
+  })
+
+  it('moves a caret placed in closing code markers to after the inline code', () => {
+    const { container, reset } = mount(
+      '<p data-block="0"><span data-type="code" class="vditor-ir__node">' +
+        '<span class="vditor-ir__marker">`</span>' +
+        '<code data-newline="1">synchronized</code>' +
+        '<span class="vditor-ir__marker">`</span>' +
+        '</span></p>',
+    )
+    const node = reset.querySelector(
+      'span.vditor-ir__node[data-type="code"]',
+    ) as HTMLElement
+    const markers = node.querySelectorAll<HTMLElement>('.vditor-ir__marker')
+    const range = document.createRange()
+    range.setStart(markers[1], 0)
+    range.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(range)
+
+    expect(normalizeInlineCodeSelection(reset)).toBe(true)
+    expect(selection.anchorNode).toBe(reset.querySelector('p'))
+    expect(selection.anchorOffset).toBe(1)
+
+    const setupCleanup = setupIrInlineFormatting(container)
+    const event = new MouseEvent('click', { bubbles: true })
+    range.setStart(markers[0], 0)
+    range.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    markers[0].dispatchEvent(event)
+    expect(selection.anchorNode).toBe(reset.querySelector('p'))
+    expect(selection.anchorOffset).toBe(0)
+    setupCleanup()
+  })
+
+  it('leaves a caret inside inline code content unchanged', () => {
+    const { reset } = mount(
+      '<p data-block="0"><span data-type="code" class="vditor-ir__node">' +
+        '<span class="vditor-ir__marker">`</span>' +
+        '<code data-newline="1">synchronized</code>' +
+        '<span class="vditor-ir__marker">`</span>' +
+        '</span></p>',
+    )
+    const code = reset.querySelector('code') as HTMLElement
+    setCaret(code.firstChild as Text, 4)
+    const selection = window.getSelection() as Selection
+
+    expect(normalizeInlineCodeSelection(reset)).toBe(false)
+    expect(selection.anchorNode).toBe(code.firstChild)
+    expect(selection.anchorOffset).toBe(4)
   })
 
   it('collapses boundary expansion after click and keyup outside the node', () => {
