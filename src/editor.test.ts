@@ -93,9 +93,10 @@ describe('editor image helpers', () => {
     selection.removeAllRanges()
     selection.addRange(moved)
 
+    const focusSpy = vi.spyOn(reset, 'focus')
     handle.insertMarkdownAt('![x](./a.png)', snapshot)
     const fake = FakeVditor.last as FakeVditor
-    expect(fake.focused).toBe(true)
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
     expect(fake.inserted).toEqual(['![x](./a.png)'])
     expect(selection.anchorNode).toBe(text)
     expect(selection.anchorOffset).toBe(2)
@@ -113,8 +114,9 @@ describe('editor image helpers', () => {
     expect(snapshot).toEqual({ mode: 'sv', range: null, start: 1, end: 3 })
 
     source.setSelectionRange(5, 5)
+    const focusSpy = vi.spyOn(source, 'focus')
     handle.insertMarkdownAt('xx', snapshot)
-    expect(fake.focused).toBe(true)
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
     expect(source.selectionStart).toBe(1)
     expect(source.selectionEnd).toBe(3)
     expect(fake.inserted).toEqual(['xx'])

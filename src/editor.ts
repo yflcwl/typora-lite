@@ -314,16 +314,22 @@ export function createEditor(
         return
       }
       if (snapshot.mode === 'sv') {
-        vditor.focus()
         const source = container.querySelector<HTMLTextAreaElement>('.vditor-sv')
         if (source) {
+          source.focus({ preventScroll: true })
           source.setSelectionRange(snapshot.start, snapshot.end)
+        } else {
+          vditor.focus()
         }
         vditor.insertMD(markdown)
         return
       }
-      vditor.focus()
       const reset = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
+      if (reset) {
+        reset.focus({ preventScroll: true })
+      } else {
+        vditor.focus()
+      }
       if (
         reset &&
         snapshot.range &&
