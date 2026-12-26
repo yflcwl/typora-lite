@@ -53,6 +53,40 @@ describe('lute markdown compatibility', () => {
     expect(prepared.html).toMatch(/<\/span>\u200astate/u)
   })
 
+  it('adds a caret sentinel after a strong node before wbr', () => {
+    const strong =
+      '<span data-type="strong" class="vditor-ir__node">' +
+      '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
+      '<strong data-newline="1">bold</strong>' +
+      '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
+      '</span>'
+    const spin = vi.fn((html: string) => html)
+    const lute: LuteMarkdownCompatTarget = { SpinVditorIRDOM: spin }
+    installLuteMarkdownCompat(lute)
+
+    const output = lute.SpinVditorIRDOM?.(
+      `<p data-block="0">before${strong}<wbr></p>`,
+    )
+    expect(output).toContain('</span>\u200b<wbr>')
+  })
+
+  it('adds a caret sentinel before a strong node after wbr', () => {
+    const strong =
+      '<span data-type="strong" class="vditor-ir__node">' +
+      '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
+      '<strong data-newline="1">bold</strong>' +
+      '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
+      '</span>'
+    const spin = vi.fn((html: string) => html)
+    const lute: LuteMarkdownCompatTarget = { SpinVditorIRDOM: spin }
+    installLuteMarkdownCompat(lute)
+
+    const output = lute.SpinVditorIRDOM?.(
+      `<p data-block="0"><wbr>${strong}after</p>`,
+    )
+    expect(output).toContain('<wbr>\u200b<span data-type="strong"')
+  })
+
   it('wraps md2 and spin methods and strips temporary sentinels', () => {
     const received: string[] = []
     const md2 = vi.fn((markdown: string) => `<p>${markdown}</p>`)

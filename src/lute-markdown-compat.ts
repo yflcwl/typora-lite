@@ -1,4 +1,5 @@
 const BOLD_SENTINEL = '\u200a'
+const CARET_SENTINEL = '\u200b'
 const SKIP_TEXT_SELECTOR = 'code, pre, script, style, textarea, .vditor-ir__node'
 const BLOCK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, div'
 const RAW_BOLD_PATTERN = /\*\*((?:(?!\*\*)[^\r\n])+?)\*\*(?=[^\s\p{P}\p{S}])/gu
@@ -201,6 +202,37 @@ function stripBoldSentinels(html: string): string {
     : html
 }
 
+function addStrongCaretSentinels(html: string): string {
+  if (!html.includes('data-type="strong"') || !html.includes('<wbr')) {
+    return html
+  }
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const doc = template.content.ownerDocument
+  let changed = false
+  for (const span of Array.from(
+    template.content.querySelectorAll<HTMLElement>(
+      'span.vditor-ir__node[data-type="strong"]',
+    ),
+  )) {
+    if (span.parentElement?.closest('.vditor-ir__node')) {
+      continue
+    }
+    if (span.nextSibling instanceof HTMLElement && span.nextSibling.tagName === 'WBR') {
+      span.nextSibling.before(doc.createTextNode(CARET_SENTINEL))
+      changed = true
+    }
+    if (
+      span.previousSibling instanceof HTMLElement &&
+      span.previousSibling.tagName === 'WBR'
+    ) {
+      span.previousSibling.after(doc.createTextNode(CARET_SENTINEL))
+      changed = true
+    }
+  }
+  return changed ? template.innerHTML : html
+}
+
 export interface LuteMarkdownCompatTarget {
   Md2VditorIRDOM?: (markdown: string) => string
   SpinVditorIRDOM?: (html: string) => string
@@ -228,7 +260,7 @@ export function installLuteMarkdownCompat(
       const withoutSentinels = prepared.changed
         ? stripBoldSentinels(output)
         : output
-      return convertUnparsedBoldHtml(withoutSentinels)
+      return addStrongCaretSentinels(convertUnparsedBoldHtml(withoutSentinels))
     }
   }
 }
