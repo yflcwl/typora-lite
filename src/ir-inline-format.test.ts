@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   collapseInactiveInlineMarkers,
@@ -13,8 +15,22 @@ const STRONG_HTML =
   '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
   '</span>after</p>'
 
+const STYLE_TEXT = readFileSync(
+  resolve(process.cwd(), 'src/ir-inline-format.css'),
+  'utf8',
+)
+
 function mount(innerHtml = STRONG_HTML) {
   document.body.innerHTML =
+    `<div id="editor"><div class="vditor-ir"><pre class="vditor-reset" contenteditable="true">${innerHtml}</pre></div></div>`
+  const container = document.getElementById('editor') as HTMLElement
+  const reset = container.querySelector('.vditor-reset') as HTMLElement
+  return { container, reset }
+}
+
+function mountWithStyles(innerHtml = STRONG_HTML) {
+  document.body.innerHTML =
+    `<style>${STYLE_TEXT}</style>` +
     `<div id="editor"><div class="vditor-ir"><pre class="vditor-reset" contenteditable="true">${innerHtml}</pre></div></div>`
   const container = document.getElementById('editor') as HTMLElement
   const reset = container.querySelector('.vditor-reset') as HTMLElement
@@ -156,5 +172,35 @@ describe('ir inline formatting markers', () => {
     reset.dispatchEvent(new KeyboardEvent('keyup', { key: 'Unidentified', bubbles: true }))
     expect(node.classList.contains('vditor-ir__node--expand')).toBe(false)
     cleanup()
+  })
+
+  it('reveals strong markers while the strong node is expanded', () => {
+    const { reset } = mountWithStyles()
+    const marker = reset.querySelector('.vditor-ir__marker--bi') as HTMLElement
+
+    expect(marker.textContent).toBe('**')
+    expect(getComputedStyle(marker).display).not.toBe('none')
+  })
+
+  it('renders expanded strong content with normal weight', () => {
+    const { reset } = mountWithStyles()
+    const strong = reset.querySelector('strong') as HTMLElement
+
+    expect(getComputedStyle(strong).fontWeight).toBe('400')
+  })
+
+  it('keeps strong markers hidden and content bold while collapsed', () => {
+    const { reset } = mountWithStyles(
+      '<p data-block="0">before<span data-type="strong" class="vditor-ir__node">' +
+        '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
+        '<strong data-newline="1">bold</strong>' +
+        '<span class="vditor-ir__marker vditor-ir__marker--bi">**</span>' +
+        '</span>after</p>',
+    )
+    const marker = reset.querySelector('.vditor-ir__marker--bi') as HTMLElement
+    const strong = reset.querySelector('strong') as HTMLElement
+
+    expect(getComputedStyle(marker).display).toBe('none')
+    expect(getComputedStyle(strong).fontWeight).toBe('700')
   })
 })

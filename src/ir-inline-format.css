@@ -1,6 +1,10 @@
-#editor .vditor-ir .vditor-reset .vditor-ir__node[data-type='strong'] .vditor-ir__marker--bi {
+#editor .vditor-ir .vditor-reset .vditor-ir__node[data-type='strong']:not(.vditor-ir__node--expand) .vditor-ir__marker--bi {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
   padding: 0 !important;
+}
+
+#editor .vditor-ir .vditor-reset .vditor-ir__node[data-type='strong'].vditor-ir__node--expand > strong {
+  font-weight: normal;
 }
