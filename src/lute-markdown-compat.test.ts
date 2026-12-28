@@ -87,6 +87,28 @@ describe('lute markdown compatibility', () => {
     expect(output).toContain('<wbr>\u200b<span data-type="strong"')
   })
 
+  it('adds caret sentinels around inline code nodes next to wbr', () => {
+    const code =
+      '<span data-type="code" class="vditor-ir__node">' +
+      '<span class="vditor-ir__marker">`</span>' +
+      '<code data-newline="1">x</code>' +
+      '<span class="vditor-ir__marker">`</span>' +
+      '</span>'
+    const spin = vi.fn((html: string) => html)
+    const lute: LuteMarkdownCompatTarget = { SpinVditorIRDOM: spin }
+    installLuteMarkdownCompat(lute)
+
+    const after = lute.SpinVditorIRDOM?.(
+      `<p data-block="0">before${code}<wbr></p>`,
+    )
+    expect(after).toContain('</span>\u200b<wbr>')
+
+    const before = lute.SpinVditorIRDOM?.(
+      `<p data-block="0"><wbr>${code}after</p>`,
+    )
+    expect(before).toContain('<wbr>\u200b<span data-type="code"')
+  })
+
   it('wraps md2 and spin methods and strips temporary sentinels', () => {
     const received: string[] = []
     const md2 = vi.fn((markdown: string) => `<p>${markdown}</p>`)

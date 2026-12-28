@@ -202,8 +202,12 @@ function stripBoldSentinels(html: string): string {
     : html
 }
 
-function addStrongCaretSentinels(html: string): string {
-  if (!html.includes('data-type="strong"') || !html.includes('<wbr')) {
+function addInlineCaretSentinels(html: string): string {
+  if (
+    (!html.includes('data-type="strong"') &&
+      !html.includes('data-type="code"')) ||
+    !html.includes('<wbr')
+  ) {
     return html
   }
   const template = document.createElement('template')
@@ -212,7 +216,7 @@ function addStrongCaretSentinels(html: string): string {
   let changed = false
   for (const span of Array.from(
     template.content.querySelectorAll<HTMLElement>(
-      'span.vditor-ir__node[data-type="strong"]',
+      'span.vditor-ir__node[data-type="strong"], span.vditor-ir__node[data-type="code"]',
     ),
   )) {
     if (span.parentElement?.closest('.vditor-ir__node')) {
@@ -260,7 +264,7 @@ export function installLuteMarkdownCompat(
       const withoutSentinels = prepared.changed
         ? stripBoldSentinels(output)
         : output
-      return addStrongCaretSentinels(convertUnparsedBoldHtml(withoutSentinels))
+      return addInlineCaretSentinels(convertUnparsedBoldHtml(withoutSentinels))
     }
   }
 }

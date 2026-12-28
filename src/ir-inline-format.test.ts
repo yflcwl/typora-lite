@@ -125,8 +125,11 @@ describe('ir inline formatting markers', () => {
     selection.addRange(range)
 
     expect(normalizeInlineCodeSelection(reset)).toBe(true)
-    expect(selection.anchorNode).toBe(reset.querySelector('p'))
+    expect(selection.anchorNode?.nodeType).toBe(Node.TEXT_NODE)
+    expect(selection.anchorNode?.textContent).toBe('\u200b')
+    expect((selection.anchorNode as Text).parentElement).toBe(reset.querySelector('p'))
     expect(selection.anchorOffset).toBe(1)
+    expect((selection.anchorNode as Text).previousElementSibling).toBe(node)
 
     const setupCleanup = setupIrInlineFormatting(container)
     const event = new MouseEvent('click', { bubbles: true })
@@ -135,9 +138,37 @@ describe('ir inline formatting markers', () => {
     selection.removeAllRanges()
     selection.addRange(range)
     markers[0].dispatchEvent(event)
-    expect(selection.anchorNode).toBe(reset.querySelector('p'))
-    expect(selection.anchorOffset).toBe(0)
+    expect(selection.anchorNode?.nodeType).toBe(Node.TEXT_NODE)
+    expect(selection.anchorNode?.textContent).toBe('\u200b')
+    expect((selection.anchorNode as Text).parentElement).toBe(reset.querySelector('p'))
+    expect(selection.anchorOffset).toBe(1)
+    expect((selection.anchorNode as Text).nextElementSibling).toBe(node)
     setupCleanup()
+  })
+
+  it('places a caret in existing text after inline code', () => {
+    const { reset } = mount(
+      '<p data-block="0"><span data-type="code" class="vditor-ir__node">' +
+        '<span class="vditor-ir__marker">`</span>' +
+        '<code data-newline="1">synchronized</code>' +
+        '<span class="vditor-ir__marker">`</span>' +
+        '</span>获取</p>',
+    )
+    const node = reset.querySelector(
+      'span.vditor-ir__node[data-type="code"]',
+    ) as HTMLElement
+    const markers = node.querySelectorAll<HTMLElement>('.vditor-ir__marker')
+    const range = document.createRange()
+    range.setStart(markers[1], 0)
+    range.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(range)
+
+    expect(normalizeInlineCodeSelection(reset)).toBe(true)
+    expect(selection.anchorNode?.nodeType).toBe(Node.TEXT_NODE)
+    expect(selection.anchorNode?.textContent).toBe('获取')
+    expect(selection.anchorOffset).toBe(0)
   })
 
   it('leaves a caret inside inline code content unchanged', () => {

@@ -3,6 +3,25 @@ import './ir-inline-format.css'
 const EXPANDED_INLINE_SELECTOR = 'span.vditor-ir__node--expand'
 const INLINE_CODE_SELECTOR = 'span.vditor-ir__node[data-type="code"]'
 const INLINE_MARKER_SELECTOR = ':scope > .vditor-ir__marker'
+const CARET_SENTINEL = '\u200b'
+
+function caretTextBefore(reset: HTMLElement, node: HTMLElement): Text {
+  if (node.previousSibling instanceof Text) {
+    return node.previousSibling
+  }
+  const sentinel = reset.ownerDocument.createTextNode(CARET_SENTINEL)
+  node.before(sentinel)
+  return sentinel
+}
+
+function caretTextAfter(reset: HTMLElement, node: HTMLElement): Text {
+  if (node.nextSibling instanceof Text) {
+    return node.nextSibling
+  }
+  const sentinel = reset.ownerDocument.createTextNode(CARET_SENTINEL)
+  node.after(sentinel)
+  return sentinel
+}
 
 export function normalizeInlineCodeSelection(reset: HTMLElement): boolean {
   const selection = reset.ownerDocument.getSelection()
@@ -26,9 +45,14 @@ export function normalizeInlineCodeSelection(reset: HTMLElement): boolean {
   const firstMarker = node.querySelector<HTMLElement>(INLINE_MARKER_SELECTOR)
   const nextRange = reset.ownerDocument.createRange()
   if (marker === firstMarker) {
-    nextRange.setStartBefore(node)
+    const text = caretTextBefore(reset, node)
+    nextRange.setStart(text, text.data.length)
   } else {
-    nextRange.setStartAfter(node)
+    const text = caretTextAfter(reset, node)
+    nextRange.setStart(
+      text,
+      text.data === CARET_SENTINEL ? text.data.length : 0,
+    )
   }
   nextRange.collapse(true)
   selection.removeAllRanges()
