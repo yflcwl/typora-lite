@@ -199,6 +199,42 @@ describe('ir list shortcut', () => {
     expect(currentRange().startOffset).toBe(0)
   })
 
+  it('converts an indented bullet marker on a new line in a list item', () => {
+    const { reset } = mount(
+      '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1.">平台类加载器 / 扩展类加载器：\n    - </li></ol>',
+    )
+    const item = reset.querySelector('li') as HTMLElement
+    const text = item.firstChild as Text
+    setCaret(text, text.data.length)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    expect(item.firstChild?.textContent).toBe('平台类加载器 / 扩展类加载器：')
+    const nestedList = item.querySelector('ul') as HTMLElement
+    expect(nestedList).not.toBeNull()
+    expect(nestedList.querySelector('li')?.getAttribute('data-marker')).toBe('-')
+    expect(currentRange().startContainer).toBe(nestedList.querySelector('li'))
+    expect(currentRange().startOffset).toBe(0)
+  })
+
+  it('converts an indented bullet marker with text on a new line in a list item', () => {
+    const { reset } = mount(
+      '<ol data-tight="true" data-marker="1." data-block="0"><li data-marker="1.">平台类加载器 / 扩展类加载器：\n    - 负责加载用户类路径上的类</li></ol>',
+    )
+    const item = reset.querySelector('li') as HTMLElement
+    const text = item.firstChild as Text
+    setCaret(text, text.data.length)
+
+    expect(convertListMarkerInput(reset, currentRange())).toBe(true)
+
+    expect(item.firstChild?.textContent).toBe('平台类加载器 / 扩展类加载器：')
+    const nestedList = item.querySelector('ul') as HTMLElement
+    expect(nestedList).not.toBeNull()
+    const nestedItem = nestedList.querySelector('li') as HTMLElement
+    expect(nestedItem.textContent).toBe('负责加载用户类路径上的类')
+    expect(nestedItem.contains(currentRange().startContainer)).toBe(true)
+  })
+
   it('converts a bullet marker on the last line of a paragraph', () => {
     const { reset } = mount('<p data-block="0">前文\n- </p>')
     const paragraph = reset.querySelector('p') as HTMLElement

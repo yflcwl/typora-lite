@@ -1,5 +1,7 @@
 const ZERO_WIDTH_PATTERN = /[\u200b\ufeff]/g
-const LIST_MARKER_PATTERN = /^([-*+]|\d+\.) +$/
+const LIST_MARKER_PATTERN = /^[^\S\r\n]*([-*+]|\d+\.) +$/
+const TRAILING_MARKER_CONTENT_PATTERN =
+  /^[^\S\r\n]*([-*+]|\d+\.) +(.+)$/
 
 function topLevelBlock(reset: HTMLElement, node: Node): HTMLElement | null {
   if (node === reset) {
@@ -48,6 +50,17 @@ function placeCaretAtItemStart(reset: HTMLElement, item: HTMLElement): void {
   }
 }
 
+function placeCaretAtItemEnd(reset: HTMLElement, item: HTMLElement): void {
+  const nextRange = reset.ownerDocument.createRange()
+  nextRange.selectNodeContents(item)
+  nextRange.collapse(false)
+  const selection = reset.ownerDocument.getSelection()
+  if (selection) {
+    selection.removeAllRanges()
+    selection.addRange(nextRange)
+  }
+}
+
 function createListWithItem(
   reset: HTMLElement,
   marker: string,
@@ -67,8 +80,28 @@ function createListWithItem(
   return { list, item }
 }
 
+function parseTrailingLineMarker(
+  value: string,
+  strip: (text: string) => string,
+): { marker: string; content: string } | null {
+  const normalized = strip(value)
+  const markerOnly = LIST_MARKER_PATTERN.exec(normalized)
+  if (markerOnly) {
+    return { marker: markerOnly[1], content: '' }
+  }
+  const withContent = TRAILING_MARKER_CONTENT_PATTERN.exec(normalized)
+  if (!withContent) {
+    return null
+  }
+  return {
+    marker: withContent[1],
+    content: withContent[2].replace(ZERO_WIDTH_PATTERN, '').trim(),
+  }
+}
+
 function trailingLineMarker(block: HTMLElement): {
   marker: string
+  content: string
   removeMarkerLine: (replacement?: HTMLElement) => void
 } | null {
   const lastChild = block.lastChild
@@ -79,8 +112,8 @@ function trailingLineMarker(block: HTMLElement): {
 
   if (lastChild instanceof HTMLElement && lastChild.tagName === 'P') {
     const text = strip(lastChild.textContent ?? '')
-    const match = LIST_MARKER_PATTERN.exec(text)
-    if (!match) {
+    const parsed = parseTrailingLineMarker(text, strip)
+    if (!parsed) {
       return null
     }
     const prefix = strip(block.textContent ?? '')
@@ -88,7 +121,8 @@ function trailingLineMarker(block: HTMLElement): {
       return null
     }
     return {
-      marker: match[1],
+      marker: parsed.marker,
+      content: parsed.content,
       removeMarkerLine: (replacement?: HTMLElement) => {
         if (replacement) {
           lastChild.replaceWith(replacement)
@@ -106,8 +140,8 @@ function trailingLineMarker(block: HTMLElement): {
   const newlineIndex = data.lastIndexOf('\n')
   if (newlineIndex >= 0) {
     const suffix = data.slice(newlineIndex + 1)
-    const match = LIST_MARKER_PATTERN.exec(strip(suffix))
-    if (!match) {
+    const parsed = parseTrailingLineMarker(suffix, strip)
+    if (!parsed) {
       return null
     }
     const prefix = strip(block.textContent ?? '')
@@ -115,7 +149,8 @@ function trailingLineMarker(block: HTMLElement): {
       return null
     }
     return {
-      marker: match[1],
+      marker: parsed.marker,
+      content: parsed.content,
       removeMarkerLine: () => {
         lastChild.textContent = data.slice(0, newlineIndex)
       },
@@ -127,8 +162,8 @@ function trailingLineMarker(block: HTMLElement): {
     previous instanceof HTMLElement &&
     previous.tagName === 'BR'
   ) {
-    const match = LIST_MARKER_PATTERN.exec(strip(data))
-    if (!match) {
+    const parsed = parseTrailingLineMarker(data, strip)
+    if (!parsed) {
       return null
     }
     const prefix = strip(block.textContent ?? '')
@@ -136,7 +171,8 @@ function trailingLineMarker(block: HTMLElement): {
       return null
     }
     return {
-      marker: match[1],
+      marker: parsed.marker,
+      content: parsed.content,
       removeMarkerLine: () => {
         lastChild.remove()
         previous.remove()
@@ -159,6 +195,9 @@ function convertTrailingLineMarker(
     return false
   }
   const { list, item } = createListWithItem(reset, trailing.marker)
+  if (trailing.content) {
+    item.textContent = trailing.content
+  }
   if (block.tagName === 'LI') {
     trailing.removeMarkerLine()
     block.appendChild(list)
@@ -166,7 +205,11 @@ function convertTrailingLineMarker(
     trailing.removeMarkerLine()
     block.after(list)
   }
-  placeCaretAtItemStart(reset, item)
+  if (trailing.content) {
+    placeCaretAtItemEnd(reset, item)
+  } else {
+    placeCaretAtItemStart(reset, item)
+  }
   return true
 }
 
