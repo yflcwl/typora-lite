@@ -23,6 +23,7 @@ import {
   setupIrHeadingPaste,
 } from './ir-heading-paste'
 import { setupIrInlineFormatting } from './ir-inline-format'
+import { setupIrInlineCodeShortcut } from './ir-inline-code-shortcut'
 import { setupIrListShortcut } from './ir-list-shortcut'
 import { setupIrEmptyParagraphPaste } from './ir-paste'
 import { setupIrRuleShortcut } from './ir-rule-shortcut'
@@ -465,6 +466,9 @@ setupCodeBlockEnhancements(editorContainer, { copyText: writeClipboardText })
 setupTreeBlocks(editorContainer, { copyText: writeClipboardText })
 setupIrBlockEditing(editorContainer)
 setupIrInlineFormatting(editorContainer)
+setupIrInlineCodeShortcut(editorContainer, () =>
+  clickEditorToolbar('inline-code'),
+)
 setupIrListShortcut(editorContainer)
 setupIrRuleShortcut(editorContainer)
 const tableSupport = setupTableSupport({
