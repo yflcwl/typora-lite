@@ -602,6 +602,11 @@ html[data-theme='dark'] .back-to-top {
   display: none !important;
 }
 
+/* Vditor 的隐藏上传进度条会影响列表项内的输入法组字，应用内统一隐藏 */
+#editor .vditor-upload {
+  display: none !important;
+}
+
 #editor .vditor-content {
   height: auto !important;
   background: var(--editor-bg) !important;

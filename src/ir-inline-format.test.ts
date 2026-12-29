@@ -146,7 +146,7 @@ describe('ir inline formatting markers', () => {
     setupCleanup()
   })
 
-  it('places a caret in existing text after inline code', () => {
+  it('places a caret in a sentinel before existing text after inline code', () => {
     const { reset } = mount(
       '<p data-block="0"><span data-type="code" class="vditor-ir__node">' +
         '<span class="vditor-ir__marker">`</span>' +
@@ -167,8 +167,10 @@ describe('ir inline formatting markers', () => {
 
     expect(normalizeInlineCodeSelection(reset)).toBe(true)
     expect(selection.anchorNode?.nodeType).toBe(Node.TEXT_NODE)
-    expect(selection.anchorNode?.textContent).toBe('获取')
-    expect(selection.anchorOffset).toBe(0)
+    expect(selection.anchorNode?.textContent).toBe('\u200b')
+    expect(selection.anchorOffset).toBe(1)
+    expect(node.nextSibling).toBe(selection.anchorNode)
+    expect((selection.anchorNode as Text).nextSibling?.textContent).toBe('获取')
   })
 
   it('leaves a caret inside inline code content unchanged', () => {
