@@ -102,6 +102,71 @@ describe('editor image helpers', () => {
     expect(selection.anchorOffset).toBe(2)
   })
 
+  it('removes a blank paragraph after inserting block markdown such as a table', async () => {
+    const { container, handle } = mountEditor()
+    await handle.ready
+    const reset = container.querySelector('.vditor-reset') as HTMLElement
+    reset.innerHTML =
+      '<h2 data-block="0">判断显著性</h2>' +
+      '<p data-block="0" id="blank"></p>' +
+      '<p data-block="0">引导 Claude 撰写记忆</p>'
+    const blank = reset.querySelector('#blank') as HTMLElement
+    const caret = document.createRange()
+    caret.setStart(blank, 0)
+    caret.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(caret)
+
+    const snapshot = handle.captureSelection()
+    const fake = FakeVditor.last as FakeVditor
+    fake.insertMD = (markdown: string) => {
+      fake.inserted.push(markdown)
+      blank.insertAdjacentHTML(
+        'afterend',
+        '<table data-block="0" data-type="table"><tbody><tr><td>A</td></tr></tbody></table>',
+      )
+    }
+
+    handle.insertMarkdownAt(
+      '| A |\n| --- |\n| 1 |',
+      snapshot,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(reset.querySelector('#blank')).toBeNull()
+    expect(reset.children.length).toBe(3)
+    expect(reset.children[1].tagName).toBe('TABLE')
+    expect(fake.inserted).toEqual(['| A |\n| --- |\n| 1 |'])
+  })
+
+  it('keeps a blank paragraph when inserted markdown fills it inline', async () => {
+    const { container, handle } = mountEditor()
+    await handle.ready
+    const reset = container.querySelector('.vditor-reset') as HTMLElement
+    reset.innerHTML = '<p data-block="0" id="blank"></p>'
+    const blank = reset.querySelector('#blank') as HTMLElement
+    const caret = document.createRange()
+    caret.setStart(blank, 0)
+    caret.collapse(true)
+    const selection = window.getSelection() as Selection
+    selection.removeAllRanges()
+    selection.addRange(caret)
+
+    const snapshot = handle.captureSelection()
+    const fake = FakeVditor.last as FakeVditor
+    fake.insertMD = (markdown: string) => {
+      fake.inserted.push(markdown)
+      blank.innerHTML = '<img src="a.png">'
+    }
+
+    handle.insertMarkdownAt('![x](a.png)', snapshot)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(reset.querySelector('#blank')).not.toBeNull()
+    expect(reset.querySelector('#blank img')).not.toBeNull()
+  })
+
   it('captures_and_inserts_markdown_in_source_mode', async () => {
     const { container, handle } = mountEditor()
     await handle.ready

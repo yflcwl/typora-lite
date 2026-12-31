@@ -1,4 +1,12 @@
 import type { EditorSelectionSnapshot } from './images'
+import {
+  captureHeadingBlockSnapshot,
+  restoreHeadingSelection,
+} from './ir-heading-command'
+import {
+  captureEmptyParagraphTarget,
+  cleanupEmptyParagraphTarget,
+} from './ir-paste'
 import { installLuteMarkdownCompat } from './lute-markdown-compat'
 
 export type EditorTheme = 'light' | 'dark'
@@ -251,6 +259,19 @@ export function createEditor(
         }
         return true
       }
+      if (vditor.getCurrentMode() === 'ir') {
+        const reset = container.querySelector<HTMLElement>(
+          '.vditor-ir .vditor-reset',
+        )
+        const snapshot = reset ? captureHeadingBlockSnapshot(reset) : null
+        const clicked = clickSelector(
+          `.vditor-toolbar button[data-tag="h${level}"]`,
+        )
+        if (clicked && reset && snapshot) {
+          restoreHeadingSelection(reset, snapshot)
+        }
+        return clicked
+      }
       return clickSelector(`.vditor-toolbar button[data-tag="h${level}"]`)
     },
 
@@ -325,6 +346,10 @@ export function createEditor(
         return
       }
       const reset = container.querySelector<HTMLElement>('.vditor-ir .vditor-reset')
+      const emptyParagraph =
+        reset && snapshot.range
+          ? captureEmptyParagraphTarget(reset, snapshot.range)
+          : null
       if (reset) {
         reset.focus({ preventScroll: true })
       } else {
@@ -342,6 +367,12 @@ export function createEditor(
         }
       }
       vditor.insertMD(markdown)
+      if (emptyParagraph) {
+        window.setTimeout(
+          () => cleanupEmptyParagraphTarget(emptyParagraph),
+          0,
+        )
+      }
     },
   }
 }

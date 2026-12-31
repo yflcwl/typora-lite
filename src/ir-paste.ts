@@ -1,6 +1,6 @@
 const ZERO_WIDTH_PATTERN = /[\u200b\ufeff]/g
 
-interface PendingEmptyParagraphPaste {
+export interface EmptyParagraphTarget {
   block: HTMLElement
   nextSibling: ChildNode | null
 }
@@ -15,26 +15,10 @@ function isBlankParagraph(block: HTMLElement): boolean {
   return !block.querySelector('img, input, table, hr, pre, ul, ol, blockquote, video, audio')
 }
 
-function recordEmptyParagraphPaste(
-  event: ClipboardEvent,
-  container: HTMLElement,
-): PendingEmptyParagraphPaste | null {
-  if (event.defaultPrevented || !event.clipboardData) {
-    return null
-  }
-  const target = event.target
-  if (!(target instanceof Element)) {
-    return null
-  }
-  const reset = target.closest<HTMLElement>('.vditor-ir .vditor-reset')
-  if (!reset || !container.contains(reset)) {
-    return null
-  }
-  const selection = reset.ownerDocument.getSelection()
-  if (!selection || selection.rangeCount !== 1) {
-    return null
-  }
-  const range = selection.getRangeAt(0)
+export function captureEmptyParagraphTarget(
+  reset: HTMLElement,
+  range: Range,
+): EmptyParagraphTarget | null {
   if (!range.collapsed) {
     return null
   }
@@ -53,7 +37,7 @@ function recordEmptyParagraphPaste(
   return { block, nextSibling: block.nextSibling }
 }
 
-function cleanupEmptyParagraphPaste(pending: PendingEmptyParagraphPaste): void {
+export function cleanupEmptyParagraphTarget(pending: EmptyParagraphTarget): void {
   const block = pending.block
   if (!block.isConnected || !block.parentNode) {
     return
@@ -62,6 +46,28 @@ function cleanupEmptyParagraphPaste(pending: PendingEmptyParagraphPaste): void {
     return
   }
   block.remove()
+}
+
+function recordEmptyParagraphPaste(
+  event: ClipboardEvent,
+  container: HTMLElement,
+): EmptyParagraphTarget | null {
+  if (event.defaultPrevented || !event.clipboardData) {
+    return null
+  }
+  const target = event.target
+  if (!(target instanceof Element)) {
+    return null
+  }
+  const reset = target.closest<HTMLElement>('.vditor-ir .vditor-reset')
+  if (!reset || !container.contains(reset)) {
+    return null
+  }
+  const selection = reset.ownerDocument.getSelection()
+  if (!selection || selection.rangeCount !== 1) {
+    return null
+  }
+  return captureEmptyParagraphTarget(reset, selection.getRangeAt(0))
 }
 
 export function setupIrEmptyParagraphPaste(
@@ -75,7 +81,7 @@ export function setupIrEmptyParagraphPaste(
     if (!pending) {
       return
     }
-    setTimeout(() => cleanupEmptyParagraphPaste(pending), 0)
+    setTimeout(() => cleanupEmptyParagraphTarget(pending), 0)
   }
   container.addEventListener('paste', onPaste, true)
   return () => container.removeEventListener('paste', onPaste, true)
