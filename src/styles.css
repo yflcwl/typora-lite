@@ -1273,7 +1273,8 @@ html[data-theme='dark'] #table-confirm {
   }
 
   #editor .vditor-ir .vditor-reset {
-    padding: 16px 14px 80px !important;
+    /* 左侧为块拖动标记预留 28px 槽位：4px 边距 + 22px 标记 + 间距 */
+    padding: 16px 14px 80px 32px !important;
   }
 
   #statusbar {

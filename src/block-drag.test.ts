@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   countBlocksBeforeY,
@@ -106,6 +108,20 @@ describe('block drag', () => {
 
     expect(container.querySelector('.block-drag-handle')).toBeNull()
     expect(container.querySelector('.block-drop-indicator')).toBeNull()
+  })
+
+  it('reserves a left gutter for the handle in narrow layouts', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+    const narrowStart = css.indexOf('@media (max-width: 480px)')
+    expect(narrowStart).toBeGreaterThan(-1)
+    const narrow = css.slice(narrowStart)
+    const rule = narrow.match(/#editor \.vditor-ir \.vditor-reset \{([^}]*)\}/)
+    const padding = rule?.[1].match(/padding:\s*([^;]+)/)?.[1].trim()
+    expect(padding).toBeTruthy()
+    const values = padding!.replace('!important', '').trim().split(/\s+/)
+    const left = parseFloat(values[3] ?? values[1] ?? values[0])
+    // Handle clamps at left 4px and is 22px wide; keep a gap before block text.
+    expect(left).toBeGreaterThanOrEqual(28)
   })
 
   it('cancels a drag without reordering on pointer cancel', () => {
