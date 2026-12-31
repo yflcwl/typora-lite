@@ -14,6 +14,7 @@ import { DocumentController, type DocumentState } from './files'
 import { setMenuChecked, setupMenuBar, type MenuCommand } from './menu'
 import { extractHeadings, renderOutline } from './outline'
 import { isPathInside, isSamePath, replacePathPrefix } from './path-utils'
+import { loadLastSession, saveLastSession } from './session'
 import { setupCodeBlockEnhancements } from './code-blocks'
 import { setupBlockDragging } from './block-drag'
 import { setupIrBlockEditing } from './ir-block-editing'
@@ -867,6 +868,7 @@ try {
         return
       }
       closing = true
+      saveLastSession(controller.persistedSession())
       await getCurrentWindow().destroy()
     })
     .catch(() => {})
@@ -886,11 +888,17 @@ refreshOutline('')
 tree.setActive(null)
 tree.setRoot(null)
 
+let startupFile: string | null = null
 try {
-  const startupFile = await getStartupFile()
-  if (startupFile) {
-    await controller.openPath(startupFile)
-  }
+  startupFile = await getStartupFile()
 } catch (error) {
   showToast(`读取启动文件失败：${errorDetail(error)}`, true)
+}
+if (startupFile) {
+  await controller.openPath(startupFile)
+} else {
+  const lastSession = loadLastSession()
+  if (lastSession && (lastSession.path !== null || lastSession.content !== '')) {
+    controller.restoreSession(lastSession)
+  }
 }

@@ -4,6 +4,7 @@ import {
   suggestDocumentFileName,
   type UnsavedChoice,
 } from './file-state'
+import type { LastSession } from './session'
 
 export interface FileGateway {
   read(path: string): Promise<string>
@@ -83,6 +84,26 @@ export class DocumentController {
       return true
     }
     return this.save()
+  }
+
+  persistedSession(): LastSession {
+    return {
+      path: this.path,
+      content: this.savedContent,
+      savedContent: this.savedContent,
+    }
+  }
+
+  restoreSession(session: LastSession): void {
+    this.options.editor.setValue(session.content)
+    const restored = this.options.editor.getValue()
+    this.path = session.path
+    this.savedContent =
+      session.content === session.savedContent
+        ? restored
+        : session.savedContent
+    this.options.onDocumentLoaded?.(restored)
+    this.emitState(restored)
   }
 
   async newDocument(): Promise<boolean> {

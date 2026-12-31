@@ -235,6 +235,70 @@ describe('DocumentController', () => {
     )
   })
 
+  it('persisted_session_uses_saved_content_after_discard_prompt', async () => {
+    const { controller, editor } = setup({
+      gateway: { read: vi.fn(async () => 'disk') },
+      prompt: 'discard',
+    })
+    await controller.openPath('C:\\notes\\a.md')
+    editor.setRaw('unsaved edit')
+
+    await expect(controller.confirmUnsavedChanges()).resolves.toBe(true)
+
+    expect(controller.persistedSession()).toEqual({
+      path: 'C:\\notes\\a.md',
+      content: 'disk',
+      savedContent: 'disk',
+    })
+  })
+
+  it('persisted_session_contains_saved_edits_after_save_prompt', async () => {
+    const { controller, editor, gateway } = setup({
+      gateway: { read: vi.fn(async () => 'disk') },
+      prompt: 'save',
+    })
+    await controller.openPath('C:\\notes\\a.md')
+    editor.setRaw('saved edit')
+
+    await expect(controller.confirmUnsavedChanges()).resolves.toBe(true)
+    expect(gateway.write).toHaveBeenCalledWith('C:\\notes\\a.md', 'saved edit')
+    expect(controller.persistedSession()).toEqual({
+      path: 'C:\\notes\\a.md',
+      content: 'saved edit',
+      savedContent: 'saved edit',
+    })
+  })
+
+  it('restores_the_last_session_content_path_and_clean_state', () => {
+    const { controller, editor, states, onDocumentLoaded } = setup()
+
+    controller.restoreSession({
+      path: 'C:\\notes\\a.md',
+      content: '# 恢复的文档\n',
+      savedContent: '# 恢复的文档\n',
+    })
+
+    expect(editor.getValue()).toBe('# 恢复的文档\n')
+    expect(controller.currentPath).toBe('C:\\notes\\a.md')
+    expect(controller.isDirty()).toBe(false)
+    expect(states.at(-1)).toEqual({ path: 'C:\\notes\\a.md', dirty: false })
+    expect(onDocumentLoaded).toHaveBeenCalledWith('# 恢复的文档\n')
+  })
+
+  it('restores_a_clean_untitled_session', () => {
+    const { controller, editor } = setup()
+
+    controller.restoreSession({
+      path: null,
+      content: '草稿内容',
+      savedContent: '草稿内容',
+    })
+
+    expect(editor.getValue()).toBe('草稿内容')
+    expect(controller.currentPath).toBeNull()
+    expect(controller.isDirty()).toBe(false)
+  })
+
   it('open_file_cancel_does_not_prompt_unsaved', async () => {
     const { controller, editor, promptUnsaved } = setup({
       gateway: { read: vi.fn(async () => 'x') },
